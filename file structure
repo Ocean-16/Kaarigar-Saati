@@ -1,0 +1,29 @@
+Karigari/
+├── voice/              # P1
+│   ├── speech.py
+│   ├── commands.py
+│   ├── glossary.json
+│   └── languages/
+├── backend/            # P2
+│   ├── api.py
+│   ├── database.py
+│   └── storage.py
+├── frontend/           # P2
+│   ├── interface.py
+│   └── camera.py
+├── intelligence/       # P3
+│   ├── vision.py
+│   ├── listing.py
+│   ├── pricing.py
+│   └── marketplace.py
+├── agent/              # P4 (You)
+│   ├── orchestrator.py
+│   ├── conversation.py
+│   ├── memory.py
+│   └── permissions.py
+├── shared/
+│   └── schemas.py
+├── tests/
+├── main.py
+├── requirements.txt
+└── .env.example
