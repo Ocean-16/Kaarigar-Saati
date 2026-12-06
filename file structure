@@ -16,7 +16,7 @@ Karigari/
 │   ├── listing.py
 │   ├── pricing.py
 │   └── marketplace.py
-├── agent/              # P4 (You)
+├── agent/              # P4 
 │   ├── orchestrator.py
 │   ├── conversation.py
 │   ├── memory.py
