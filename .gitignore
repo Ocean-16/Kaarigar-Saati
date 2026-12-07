@@ -6,3 +6,4 @@ voice/output/
 voice/recordings/
 .env.*
 !.env.example
+.DS_Store
