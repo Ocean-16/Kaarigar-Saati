@@ -1,0 +1,15 @@
+# Local inference only; no paid inference API or hosted endpoint.
+torch>=2.6,<3
+torchaudio>=2.6,<3
+transformers>=4.52,<5
+huggingface-hub>=0.34,<1
+soundfile>=0.12,<1
+scipy>=1.14,<2
+sentencepiece>=0.2,<1
+python-dotenv>=1,<2
+einops>=0.8,<1
+vocos==0.1.0
+pydub==0.25.1
+audioop-lts>=0.2,<1; python_version >= "3.13"
+tensorboard>=2.18,<3
+openai-whisper==20250625
