@@ -1,0 +1,23 @@
+{
+  "code": "mwr",
+  "name": "Marwari",
+  "aliases": [
+    "marwari",
+    "marwadi",
+    "rwr",
+    "मारवाड़ी"
+  ],
+  "review_status": "needs_native_translation_and_speaker_testing",
+  "speech": {
+    "asr": "sravaani",
+    "tts": "dhvaani",
+    "tts_experimental": true
+  },
+  "accept_english_commands": true,
+  "commands": {},
+  "negations": [],
+  "polite_prefixes": [],
+  "polite_suffixes": [],
+  "prompts": {},
+  "notes": "English command phrases are available for code-mixed testing only. Native Marwari command phrases, negation words and spoken prompts need native-speaker review before enabling them. No Hindi translation is silently substituted."
+}
