@@ -75,6 +75,18 @@ class CommandTests(unittest.TestCase):
                 self.assertIn("capture", result["candidates"])
                 self.assertEqual(result["original"], phrase)
 
+    def test_live_photo_nukta_variants_preserve_negation(self):
+        for phrase in ("फ़ोटो मत लो", "फ़ोटो मत लो", "फ़ोटो मतलो", "कृपया फ़ोटो मत लो जी"):
+            with self.subTest(phrase=phrase):
+                result = detect_command(phrase, "hi")
+                self.assertIsNone(result["command"])
+                self.assertEqual(result["reason"], "negated_command")
+                self.assertTrue(result["needs_confirmation"])
+                self.assertIn("capture", result["candidates"])
+                self.assertEqual(result["original"], phrase)
+        self.assertEqual(detect_command("फ़ोटो लो", "hi")["command"], "capture")
+        self.assertEqual(detect_command("दोबारा फ़ोटो लो", "hi")["command"], "retake")
+
     def test_observed_hindi_spelling_correction_needs_confirmation(self):
         result = detect_command("फोट्तो लो", "hi")
         self.assertEqual(result["original"], "फोट्तो लो")

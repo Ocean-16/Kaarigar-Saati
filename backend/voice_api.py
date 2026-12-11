@@ -1,13 +1,18 @@
 """Voice routes interpret input only. App confirmation precedes any marketplace action."""
+from io import BytesIO
+import os
+from pathlib import Path
 import subprocess
-from fastapi import Request
-from starlette.concurrency import run_in_threadpool
+from tempfile import TemporaryDirectory
+import wave
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from voice import detect_command, normalize_text, speak, transcribe
+from voice import detect_command
+from voice.pipeline import VoiceProcessor
+from voice.service import VoiceBusyError, VoiceService, VoiceTimeoutError
 from voice.resources import get_language_pack, language_codes
 from voice.speech import UnclearSpeechError, VoiceSetupError
 
@@ -38,46 +43,92 @@ def interpret(data: Transcript):
     return detect_command(data.text, data.language)
 
 
-def inference(fn, value, language):
-    pack(language)
+def decode_mobile_audio(audio):
+    if audio[:4] in (b"RIFF", b"fLaC"):
+        return audio
+    # Expo records AAC in an MP4 container. Decode inside the bounded voice worker.
+    import imageio_ffmpeg
+
     try:
-        return fn(value, language)
+        # The MP4 index can be at the end of a phone recording, requiring seeks.
+        with TemporaryDirectory() as folder:
+            clip = Path(folder) / "clip.m4a"
+            clip.write_bytes(audio)
+            pcm = subprocess.run(
+                [imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-v", "error",
+                 "-protocol_whitelist", "file,pipe", "-f", "mov", "-enable_drefs", "0", "-i", str(clip),
+                 "-map", "0:a:0", "-t", "31", "-ac", "1", "-ar", "16000",
+                 "-f", "s16le", "pipe:1"],
+                capture_output=True, timeout=12,
+            )
+    except subprocess.TimeoutExpired as error:
+        raise ValueError("Audio decoding timed out") from error
+    if pcm.returncode or not pcm.stdout:
+        raise ValueError("Cannot decode this recording")
+    # A finite WAV header is required by the pipeline's duration check.
+    output = BytesIO()
+    with wave.open(output, "wb") as wav:
+        wav.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        wav.writeframes(pcm.stdout)
+    return output.getvalue()
+
+
+class MobileVoiceProcessor(VoiceProcessor):
+    def process(self, audio, language, **options):
+        return super().process(decode_mobile_audio(audio), language, **options)
+
+
+def create_voice_service():
+    return VoiceService(processor=MobileVoiceProcessor())
+
+
+async def run_voice(operation, *args, **options):
+    try:
+        return await operation(*args, **options)
+    except VoiceBusyError as error:
+        raise HTTPException(503, str(error), headers={"Retry-After": "1"}) from error
+    except VoiceTimeoutError as error:
+        raise HTTPException(504, str(error)) from error
     except (VoiceSetupError, ImportError, OSError) as error:
         raise HTTPException(503, "Voice models or dependencies unavailable. Use text or buttons.") from error
     except (UnclearSpeechError, ValueError) as error:
         raise HTTPException(422, str(error)) from error
 
 
-def decode_and_transcribe(audio, language):
-    if audio[:4] != b"RIFF":
-        # Expo records AAC in an MP4 container. Keep all decoded audio in memory.
-        import imageio_ffmpeg
-        try:
-            wav = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-v", "error",
-                                  "-protocol_whitelist", "pipe", "-f", "mov", "-i", "pipe:0",
-                                  "-map", "0:a:0", "-t", "31", "-ac", "1", "-ar", "16000",
-                                  "-f", "wav", "pipe:1"], input=audio, capture_output=True, timeout=12)
-        except subprocess.TimeoutExpired as error:
-            raise ValueError("Audio decoding timed out") from error
-        if wav.returncode or not wav.stdout:
-            raise ValueError("Cannot decode this recording")
-        audio = wav.stdout
-    return transcribe(audio, language)
-
-
 @router.post("/transcribe")
-async def transcription(request: Request, language: str):
-    pack(language)
+async def transcription(request: Request, language: str, mixed_language: bool = False):
+    language = pack(language)["code"]
+    if mixed_language and language not in {"en", "hi"}:
+        raise HTTPException(422, "Mixed speech currently supports English and Hindi.")
     audio = bytearray()
     async for chunk in request.stream():
         if len(audio) + len(chunk) > 4 * 1024 * 1024:
             raise HTTPException(413, "Recording exceeds 4 MB")
         audio.extend(chunk)
-    text = await run_in_threadpool(inference, decode_and_transcribe, bytes(audio), language)
-    return {"original": text, "normalized": normalize_text(text, language)}
+    result = await run_voice(request.app.state.voice_service.process, bytes(audio), language,
+                             mixed_language=mixed_language, assessment_level="verification")
+    if result.status == "error":
+        issue = result.errors[0] if result.errors else None
+        if issue and issue.code == "model_setup_required":
+            raise HTTPException(503, "Voice models or dependencies unavailable. Use text or buttons.")
+        raise HTTPException(503, "Voice processing could not finish. Please try again.")
+    if result.status == "retry" or not result.transcript:
+        raise HTTPException(422, result.retry_prompt or "No clear speech. Please record again.")
+    return {
+        "original": result.transcript,
+        "normalized": result.normalized_text or result.transcript,
+        "command_language": (result.command or {}).get("language", language),
+        "status": result.status,
+        "review_prompt": result.retry_prompt,
+        "quality": result.to_dict()["quality"],
+        "warnings": result.warnings,
+    }
 
 
 @router.post("/speak")
-def synthesis(data: Transcript):
-    audio = inference(speak, data.text, data.language)
+async def synthesis(data: Transcript, request: Request):
+    language = pack(data.language)["code"]
+    provider = "mms" if os.getenv("KAARIGAR_TTS_PROVIDER") == "mms" and language in {"en", "hi", "as"} else None
+    audio = await run_voice(request.app.state.voice_service.speak, data.text, language,
+                            timeout_seconds=60, provider=provider)
     return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})

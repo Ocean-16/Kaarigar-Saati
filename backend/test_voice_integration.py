@@ -1,9 +1,19 @@
 """Verify the voice/application boundary without needing model weights or a device."""
+from io import BytesIO
+import math
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
 import unittest
+import wave
 from unittest.mock import patch
 
-from fastapi import HTTPException
-from backend.voice_api import Transcript, interpret, languages, synthesis
+from fastapi.testclient import TestClient
+import imageio_ffmpeg
+from backend.api import app
+from backend.voice_api import MobileVoiceProcessor, Transcript, interpret, languages
+from voice.service import VoiceService
 from voice.resources import get_language_pack
 from voice.speech import VoiceSetupError
 
@@ -25,7 +35,46 @@ class VoiceIntegration(unittest.TestCase):
             result = interpret(Transcript(language=language, text=text))
             self.assertIsNone(result["command"])
 
-    def test_unavailable_synthesis_returns_retryable_error(self):
-        with patch("backend.voice_api.speak", side_effect=VoiceSetupError("missing")), self.assertRaises(HTTPException) as error:
-            synthesis(Transcript(language="te", text="నమస్కారం"))
-        self.assertEqual(error.exception.status_code, 503)
+    def test_phone_audio_flows_through_pipeline_and_keeps_confirmation(self):
+        sample = BytesIO()
+        with wave.open(sample, "wb") as wav:
+            wav.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+            wav.writeframes(b"".join(struct.pack("<h", int(3000 * math.sin(i / 10))) for i in range(16000)))
+        with tempfile.TemporaryDirectory() as folder:
+            clip = Path(folder) / "phone.m4a"
+            subprocess.run(
+                [imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-v", "error", "-f", "wav", "-i", "pipe:0",
+                 "-c:a", "aac", str(clip)], input=sample.getvalue(), capture_output=True, check=True, timeout=12,
+            )
+            mp4 = clip.read_bytes()
+
+        def recognize(audio, language, **options):
+            self.assertEqual(language, "en")
+            self.assertTrue(options["mixed_language"])
+            self.assertEqual(audio[:4], b"RIFF")
+            return {"text": "take a photo", "provider": "test-recognizer", "requires_readback": True}
+
+        with tempfile.TemporaryDirectory() as folder:
+            with (patch.dict("os.environ", {"KAARIGAR_DB": str(Path(folder) / "test.db"),
+                                          "KAARIGAR_VOICE_PRELOAD": "0"}),
+                  patch("backend.api.create_voice_service",
+                        return_value=VoiceService(processor=MobileVoiceProcessor(recognizer=recognize))),
+                  TestClient(app) as client):
+                path = "/voice/transcribe?language=en&mixed_language=true"
+                self.assertEqual(client.post(path, content=mp4).status_code, 401)
+                owner = client.post("/sessions").json()["token"]
+                headers = {"Authorization": f"Bearer {owner}"}
+                result = client.post(path, content=mp4, headers=headers)
+                self.assertEqual(result.status_code, 200, result.text)
+                self.assertEqual(result.json()["status"], "needs_confirmation")
+                self.assertEqual(result.json()["original"], "take a photo")
+                self.assertEqual(result.json()["command_language"], "en")
+                self.assertEqual(result.json()["quality"]["sample_rate_hz"], 16000)
+                with patch("voice.service.speak", return_value=sample.getvalue()):
+                    reply = client.post("/voice/speak", headers=headers,
+                                        json={"language": "en", "text": "Voice test"})
+                    self.assertEqual(reply.headers["content-type"], "audio/wav")
+                    self.assertEqual(reply.content, sample.getvalue())
+                with patch("voice.service.speak", side_effect=VoiceSetupError("missing")):
+                    reply = client.post("/voice/speak", headers=headers, json={"language": "te", "text": "Voice test"})
+                    self.assertEqual(reply.status_code, 503)

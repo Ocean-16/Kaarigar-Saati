@@ -1,4 +1,7 @@
 from contextlib import asynccontextmanager
+import asyncio
+import logging
+import os
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -9,13 +12,24 @@ from typing import Annotated
 from .agent_adapter import attach_photo, make_chatbot
 from .database import db, initialize, new_id, save_conversation, save_product, submit_listing
 from .storage import save_image
-from .voice_api import router as voice_router
+from .voice_api import create_voice_service, router as voice_router
+from voice.speech import VoiceSetupError
 
 
 @asynccontextmanager
 async def lifespan(app):
     initialize()
-    yield
+    voice_service = create_voice_service()
+    app.state.voice_service = voice_service
+    try:
+        if os.getenv("KAARIGAR_VOICE_PRELOAD") == "1":
+            try:
+                voice_service.startup(languages=("en", "hi", "as", "te"))
+            except (VoiceSetupError, ImportError, OSError, RuntimeError):
+                logging.warning("Voice preloading failed. Verify the local speech models and dependencies.")
+        yield
+    finally:
+        await asyncio.to_thread(voice_service.close)
 
 
 app = FastAPI(title="Kaarigar Saathi mobile demo", lifespan=lifespan)

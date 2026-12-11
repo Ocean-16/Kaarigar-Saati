@@ -61,6 +61,8 @@ class AssameseTests(unittest.TestCase):
         detail = normalization_details("পাট", "as")
         self.assertEqual(detail["normalized"], "পাট")
         self.assertTrue(detail["clarifications"][0]["prompt"])
+        self.assertFalse(normalization_details("পাট ৰেচম", "as")["clarifications"])
+        self.assertTrue(normalization_details("পাট ৰেচম আৰু পাট", "as")["clarifications"])
 
     def test_assamese_combining_marks_are_not_word_boundaries(self):
         self.assertIsNone(_phrase_pattern("পাট").search("পাটি"))

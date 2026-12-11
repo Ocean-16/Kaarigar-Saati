@@ -1,5 +1,10 @@
 # Free local voice module
 
+The extended voice-intelligence backend interface, signal processing,
+consent-based speaker research, anti-spoofing adapters, evaluation tools and
+local microphone test bench are documented in [INTEGRATION.md](INTEGRATION.md).
+Start there for the current handoff contract.
+
 This module uses local multilingual Whisper small set to English for English recognition, SraVaani
 for Hindi/Assamese/Marwari recognition, and DhVaani speech generation with the local
 Vocos decoder. It does not use paid APIs or hosted inference.
@@ -76,7 +81,8 @@ python -m unittest voice.test_speech voice.test_commands voice.test_assamese
 Current validation: local English/Hindi transcription on synthetic clips and
 generated English/Hindi WAVs with recognition round trips. This is a smoke test,
 not an accuracy benchmark or validation with different real speakers.
-The text/audio input suite contains 49 tests. Spoken-command checks use macOS
+The suite includes audio input, command, signal-processing, consent, challenge,
+pipeline and local HTTP tests. Spoken-command checks use macOS
 Samantha and Lekha voices, not real artisan recordings. All five canonical
 actions were recognized in each language, including English "Reject this
 proposal". With the earlier base.en model, English "Reject it" was sometimes

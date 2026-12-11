@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Button, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { AppState, Button, Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { File } from 'expo-file-system';
 import { ExpoSpeechRecognitionModule as Speech, useSpeechRecognitionEvent } from 'expo-speech-recognition';
@@ -11,6 +11,9 @@ export function VoiceInput({ target, language, setLanguage, onResult, onClose, t
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [phase, setPhase] = useState('ready');
   const [typed, setTyped] = useState('');
+  const [mixedSpeech, setMixedSpeech] = useState(false);
+  const [reviewPrompt, setReviewPrompt] = useState('');
+  const [transcriptLanguage, setTranscriptLanguage] = useState(language);
   const [error, setError] = useState('');
   const active = useRef(true);
   const locked = useRef(false);
@@ -76,7 +79,12 @@ export function VoiceInput({ target, language, setLanguage, onResult, onClose, t
     locked.current = true;
     setError('');
     try { await fn(); }
-    catch (e) { if (active.current) {setError(e.message); setPhase(fileUri.current ? 'review' : 'ready');} }
+    catch (e) {
+      if (active.current) {
+        setError(e.message);
+        setPhase(previous => previous === 'transcript' ? previous : fileUri.current ? 'review' : 'ready');
+      }
+    }
     finally { locked.current = false; }
   }
   async function finish() {
@@ -103,14 +111,21 @@ export function VoiceInput({ target, language, setLanguage, onResult, onClose, t
     setPhase('recording');
     timer.current = setTimeout(() => attempt(finish), 30000);
   }
-  async function deliver(text) {
-    await onResult(text, language, () => active.current);
+  async function deliver(text, spokenLanguage = language) {
+    await onResult(text, spokenLanguage, () => active.current);
     if (active.current) await close();
   }
   async function send() {
     setPhase('sending');
-    const data = await api('/voice/transcribe?language='+language, new File(fileUri.current), 'audio/mp4');
-    if (active.current) await deliver(target === 'command' ? data.original : data.normalized);
+    const mixed = mixedSpeech && (language === 'en' || language === 'hi');
+    const path = '/voice/transcribe?language=' + language + (mixed ? '&mixed_language=true' : '');
+    const data = await api(path, new File(fileUri.current), 'audio/mp4');
+    if (!active.current) return;
+    setTyped(target === 'command' ? data.original : data.normalized);
+    setReviewPrompt(data.review_prompt || '');
+    setTranscriptLanguage(data.command_language || language);
+    erase();
+    setPhase('transcript');
   }
   return <Modal visible animationType="slide" onRequestClose={()=>close().catch(()=>{})}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:28,gap:16}}>
@@ -120,6 +135,11 @@ export function VoiceInput({ target, language, setLanguage, onResult, onClose, t
         {Object.entries(languages).map(([code,label])=><Pressable key={code} accessibilityRole="radio"
           accessibilityState={{checked:language===code}} style={{minHeight:48,justifyContent:'center'}} onPress={()=>setLanguage(code)}>
           <Text style={{fontSize:19}}>{language===code?'●  ':'○  '}{label}</Text></Pressable>)}
+        {(language==='en' || language==='hi') && <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
+          <Switch accessibilityLabel={t('Mixed English and Hindi recording','ఇంగ్లీష్ మరియు హిందీ కలిపిన రికార్డింగ్')}
+            value={mixedSpeech} onValueChange={setMixedSpeech}/>
+          <Text>{t('Mixed English and Hindi recording','ఇంగ్లీష్ మరియు హిందీ కలిపిన రికార్డింగ్')}</Text>
+        </View>}
         {language==='mwr' && <Text>Marwari speech is experimental. Use English phrases for commands.</Text>}
         <Text>{t('Record up to 30 seconds on this phone. You choose whether to send the clip to your backend for transcription.', 'ఈ ఫోన్‌లో 30 సెకన్ల వరకు రికార్డ్ చేయండి. తర్వాత సర్వర్‌కు పంపాలా అని మీరు ఎంచుకోవచ్చు.')}</Text>
         <Button title={t('Allow this recording','ఈ రికార్డింగ్ ప్రారంభించండి')} onPress={()=>attempt(start)}/>
@@ -131,6 +151,15 @@ export function VoiceInput({ target, language, setLanguage, onResult, onClose, t
       {phase==='recording' && <Button title={t('Stop recording','రికార్డింగ్ ఆపండి')} onPress={()=>attempt(finish)}/>}
       {phase==='review' && <Button title={t('Send this clip for transcription','లిప్యంతరీకరణకు ఈ క్లిప్ పంపండి')} onPress={()=>attempt(send)}/>}
       {phase==='sending' && <Text accessibilityLiveRegion="polite">{t('Transcribing…','లిప్యంతరీకరణ జరుగుతోంది…')}</Text>}
+      {phase==='transcript' && <>
+        <Text accessibilityRole="header">{t('Review what Saathi heard','సాథి విన్న మాటలను పరిశీలించండి')}</Text>
+        {!!reviewPrompt && <Text>{reviewPrompt}</Text>}
+        <TextInput accessibilityLabel={t('Transcript','మాటల వచనం')} value={typed}
+          onChangeText={setTyped} maxLength={1500} multiline style={{minHeight:52,borderBottomWidth:1}}/>
+        <Button title={t('Use these words','ఈ మాటలు వాడండి')} disabled={!typed.trim()}
+          onPress={()=>attempt(()=>deliver(typed.trim(), transcriptLanguage))}/>
+        <Button title={t('Record again','మళ్లీ రికార్డ్ చేయండి')} onPress={()=>{setTyped('');setPhase('ready');}}/>
+      </>}
       {!!error && <Text accessibilityRole="alert">{error}</Text>}
       <Button title={t('Close and discard local clip','మూసివేసి స్థానిక క్లిప్ తొలగించండి')} onPress={()=>close().catch(()=>{})}/>
     </ScrollView>
