@@ -11,7 +11,7 @@ import re
 import sqlite3
 
 from contextlib import contextmanager, closing
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from time import sleep
 from urllib.parse import (
     parse_qsl,
@@ -42,7 +42,6 @@ TRUSTED_DOMAINS = (
 )
 
 MAX_DOCS = 64
-MAX_AGE_DAYS = 90
 
 
 class WebSearchError(Exception):
@@ -355,8 +354,25 @@ class WebSearch:
 
         chunks = []
         group = []
-
+        expanded = []
         for unit in units:
+            if len(unit) <= 1800:
+                expanded.append(unit)
+                continue
+            # Split at word boundaries, with modest overlap. No invented text.
+            words = unit.split()
+            current = []
+            size = 0
+            for word in words:
+                if current and size + len(word) + 1 > 1600:
+                    expanded.append(" ".join(current))
+                    current = current[-10:]
+                    size = sum(len(w) + 1 for w in current)
+                current.append(word)
+                size += len(word) + 1
+            if current:
+                expanded.append(" ".join(current))
+        for unit in expanded:
 
             unit = unit.strip()
 
@@ -623,7 +639,8 @@ class WebSearch:
             existing = db.execute("""
                 SELECT content_hash,
                        passages,
-                       embedding_model
+                       embedding_model,
+                       published_date
                 FROM web_documents
                 WHERE url = ?
             """, (url,)).fetchone()
@@ -638,17 +655,20 @@ class WebSearch:
                 expected_chunks
             )
 
-        if passages is not None:
+        model = self.embedder.model
+        status = "unchanged" if existing and existing[0] == digest else "updated" if existing else "new"
+        published_date = item.get("published_date")
+        if not isinstance(published_date, str):
+            published_date = existing[3] if status == "unchanged" else None
 
-            status = "unchanged"
-
-        else:
-
-            passages = self.build_passages(
-                expected_chunks
-            )
-
-            status = "updated" if existing else "new"
+        if passages is None:
+            try:
+                passages = self.build_passages(expected_chunks)
+            except (OSError, RuntimeError, KeyError, TypeError, ValueError):
+                if not expected_chunks:
+                    raise ValueError("No valid passages found")
+                passages = [{"text": chunk} for chunk in expected_chunks]
+                model = "lexical-only"
 
         encoded = json.dumps(
             passages,
@@ -678,25 +698,9 @@ class WebSearch:
                 content,
                 digest,
                 now.isoformat(),
-                (
-                    item.get("published_date")
-                    if isinstance(
-                        item.get("published_date"),
-                        str
-                    )
-                    else None
-                ),
+                published_date,
                 encoded,
-                self.embedder.model
-            ))
-
-            db.execute("""
-                DELETE FROM web_documents
-                WHERE retrieved_at < ?
-            """, (
-                (
-                    now - timedelta(days=MAX_AGE_DAYS)
-                ).isoformat(),
+                model
             ))
 
             db.execute("""
@@ -762,7 +766,28 @@ class WebSearch:
                 response = client.search(
                     query=query,
                     search_depth="basic",
-                    include_domains=list(TRUSTED_DOMAINS),
+                    include_domains=list({
+                        "ONDC": (
+                            "ondc.org",
+                            "resources.ondc.org"
+                        ),
+                        "Amazon Karigar": (
+                            "sell.amazon.in",
+                            "sellercentral.amazon.in"
+                        ),
+                        "Flipkart": (
+                            "seller.flipkart.com",
+                        ),
+                        "PM Vishwakarma": (
+                            "pmvishwakarma.gov.in",
+                            "pib.gov.in",
+                            "msme.gov.in"
+                        ),
+                        "Development Commissioner Handicrafts": (
+                            "handicrafts.nic.in",
+                            "pib.gov.in"
+                        )
+                    }.get(topic, TRUSTED_DOMAINS)),
                     include_raw_content="text",
                     include_answer=False,
                     max_results=5,
@@ -812,7 +837,7 @@ class WebSearch:
 
             subject_text = (
                 f"{item.get('title', '')} "
-                f"{item['raw_content'][:2200]} "
+                f"{item['raw_content']} "
                 f"{item['url']}"
             )
 
@@ -867,20 +892,14 @@ class WebSearch:
 
             rows = db.execute("""
                 SELECT * FROM web_documents
-                WHERE retrieved_at >= ?
-                ORDER BY retrieved_at DESC
+                ORDER BY retrieved_at DESC, url
                 LIMIT ?
-            """, (
-                (
-                    datetime.now(timezone.utc)
-                    - timedelta(days=MAX_AGE_DAYS)
-                ).isoformat(),
-                MAX_DOCS
-            )).fetchall()
+            """, (MAX_DOCS,)).fetchall()
 
         matches = []
         query_vector = None
         repaired = False
+        embedding_attempted = False
 
         for row in rows:
 
@@ -910,7 +929,7 @@ class WebSearch:
                 continue
 
             subject_text = (
-                f"{title} {content[:2200]} {url}"
+                f"{title} {content} {url}"
             ).replace("-", " ")
 
             if (
@@ -923,41 +942,38 @@ class WebSearch:
                 continue
 
             try:
-
-                candidates, changed = (
-                    self.repair_cached_document(
-                        url,
-                        content,
-                        digest,
-                        passages,
-                        model,
-                        retrieved
-                    )
-                )
-
-                repaired = repaired or changed
-
+                if not embedding_attempted:
+                    embedding_attempted = True
+                    try:
+                        query_vector = self.embedder.embed(query)
+                    except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+                        logging.warning("Embeddings unavailable; using lexical web retrieval")
                 if query_vector is None:
-
-                    query_vector = (
-                        self.embedder.embed(query)
-                    )
+                    candidates = [{"text": chunk} for chunk in self.chunk_content(content)]
+                else:
+                    try:
+                        candidates, changed = self.repair_cached_document(
+                            url, content, digest, passages, model, retrieved
+                        )
+                        repaired = repaired or changed
+                    except (OSError, ValueError, RuntimeError, KeyError, TypeError, sqlite3.Error):
+                        # Source text is independently hash checked above. A failed
+                        # embedding repair must not erase usable lexical evidence.
+                        candidates = [{"text": chunk} for chunk in self.chunk_content(content)]
 
                 for passage in candidates:
 
-                    if (
-                        normalize(passage["text"])
-                        not in normalize(content)
-                    ):
+                    normalized_passage = normalize(passage["text"])
+                    if not normalized_passage.strip() or normalized_passage not in normalize(content):
 
                         continue
 
-                    similarity = float(
-                        self.embedder.similarity(
-                            query_vector,
-                            passage["embedding"]
-                        )
-                    )
+                    similarity = -1.0
+                    if query_vector is not None and "embedding" in passage:
+                        try:
+                            similarity = float(self.embedder.similarity(query_vector, passage["embedding"]))
+                        except (ValueError, TypeError, OverflowError):
+                            pass
 
                     matches.append({
                         "text": passage["text"],
@@ -966,6 +982,7 @@ class WebSearch:
                         "similarity": similarity,
                         "retrieved_at": retrieved,
                         "published_date": published,
+                        "content_hash": digest,
                         "authority": classify_source(url)
                     })
 

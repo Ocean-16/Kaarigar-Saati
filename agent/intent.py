@@ -54,7 +54,7 @@ INTENT_PATTERNS = {
     },
 
     Intent.RESUME: {
-        "resume", "continue"
+        "resume", "continue", "जारी रखें", "కొనసాగించండి", "ಮುಂದುವರಿಸಿ"
     },
 
     Intent.SELECT_MARKETPLACE: {

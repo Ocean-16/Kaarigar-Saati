@@ -1,6 +1,6 @@
 
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, Optional
 from uuid import uuid4
 
 
@@ -61,7 +61,7 @@ def mock_check_image_quality(image):
 
 
 def mock_generate_listing(product_data):
-    return {
+    preview = {
         "title": product_data.name,
         "description": product_data.description,
         "material": product_data.material,
@@ -71,6 +71,11 @@ def mock_generate_listing(product_data):
         "image_path": product_data.image_path,
         "simulated": True
     }
+    for attribute in ("dimensions", "handmade"):
+        value = getattr(product_data, attribute)
+        if value is not None:
+            preview[attribute] = value
+    return preview
 
 
 def mock_recommend_price(product_data):
@@ -93,10 +98,11 @@ def mock_prepare_payload(listing, marketplace):
 
 @dataclass
 class AgentTools:
+
     transcribe: Callable = mock_transcribe
     speak: Callable = mock_speak
 
-    capture_image: Callable = mock_capture_image
+    capture_image: Optional[Callable] = mock_capture_image
     save_product: Callable = mock_save_product
     submit_listing: Callable = mock_submit_listing
 
@@ -105,6 +111,15 @@ class AgentTools:
     generate_listing: Callable = mock_generate_listing
     recommend_price: Callable = mock_recommend_price
     prepare_payload: Callable = mock_prepare_payload
+    # Bind this callback to the authenticated Person 2 request identity.
+    authorize: Optional[Callable] = None
+
+
+    def check_access(self, action, session_id, context, approval_id=None):
+        if self.authorize is None or self.authorize(
+            action, session_id, context, approval_id
+        ) is not True:
+            raise PermissionError(f"Backend denied {action}")
 
 
 tools = AgentTools()

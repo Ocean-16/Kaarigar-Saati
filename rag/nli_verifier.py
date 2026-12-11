@@ -25,10 +25,14 @@ class NLIVerifier:
             AutoModelForSequenceClassification
             .from_pretrained(
                 MODEL_NAME,
-                local_files_only=True
+                local_files_only=True,
+                use_safetensors=True
             )
         )
 
+        labels = {str(v).lower() for v in self.model.config.id2label.values()}
+        if labels != {"entailment", "neutral", "contradiction"}:
+            raise ValueError("Unexpected NLI label mapping")
         self.model.to("cpu")
         self.model.eval()
 

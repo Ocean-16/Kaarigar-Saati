@@ -1,6 +1,5 @@
 
 from pathlib import Path
-import chromadb
 
 
 DB_PATH = Path(__file__).parent / "vector_store"
@@ -10,6 +9,7 @@ class VectorStore:
 
     def __init__(self, collection_name="saati_knowledge"):
 
+        import chromadb
         self.client = chromadb.PersistentClient(
             path=str(DB_PATH)
         )

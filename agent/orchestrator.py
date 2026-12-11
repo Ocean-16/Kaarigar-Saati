@@ -1,8 +1,10 @@
 
 import logging
+import math
 
 from copy import deepcopy
 from dataclasses import asdict
+from uuid import uuid4
 
 from shared.schemas import AgentResponse
 
@@ -20,7 +22,8 @@ from agent.permissions import (
     resolve_permission,
     consume_permission,
     PERMISSION_PROMPTS,
-    explicit_permission
+    explicit_permission,
+    permission_context
 )
 
 from agent.intent import (
@@ -31,7 +34,10 @@ from agent.intent import (
 
 from agent.planner import build_plan
 from agent.response import generate_response
-from agent.tools import tools
+from agent.tools import (
+    mock_analyse_image, mock_capture_image, mock_check_image_quality,
+    mock_prepare_payload, mock_recommend_price, mock_submit_listing, tools,
+)
 
 
 MARKETPLACES = {
@@ -48,6 +54,7 @@ def clear_permissions(state):
 
     state.pending_action = None
     state.permissions.clear()
+    state.camera_request = None
 
 
 # Decide the next action
@@ -116,7 +123,8 @@ def prepare_preview(response, action, state):
 
         summary = ", ".join(
             f"{key}: {product[key]}"
-            for key in REQUIRED_FIELDS
+            for key in (*REQUIRED_FIELDS, "dimensions", "handmade")
+            if product[key] is not None
         )
 
         response.message = (
@@ -158,6 +166,49 @@ def prepare_preview(response, action, state):
 
 # Calculate the next operation
 
+def authorize_action(action, state, toolset, *, approval_id=None):
+    adapters = {
+        "capture_image": (toolset.capture_image, mock_capture_image),
+        "retake_image": (toolset.capture_image, mock_capture_image),
+        "submit_listing": (toolset.submit_listing, mock_submit_listing),
+    }
+    pair = adapters.get(action)
+    real_adapter = pair is not None and pair[0] is not pair[1]
+    if real_adapter or toolset.authorize is not None:
+        toolset.check_access(action, state.session_id, permission_context(state), approval_id)
+
+
+def request_camera(state, toolset, action):
+    """Return a UI directive. The Android client must request user/OS consent."""
+    if toolset.authorize is not None:
+        toolset.check_access("request_camera", state.session_id, permission_context(state))
+    if not state.camera_request or state.camera_request.get("operation") != action:
+        state.camera_request = {
+            "request_id": uuid4().hex,
+            "operation": action,
+            "previous_image_id": state.product.image_path,
+        }
+    if action == "retake_image":
+        # A failed or cancelled replacement must not silently reuse the old photo.
+        state.product.image_path = None
+        state.image_approved = False
+        state.listing = None
+        state.listing_approved = False
+        state.submission_payload = None
+        state.submission_approved = False
+    state.stage = action
+    return AgentResponse(
+        "Open the camera and take a clear product photograph to continue.",
+        action="upload_image",
+        data={"camera": {
+            "action": "open_camera",
+            "mode": "retake" if action == "retake_image" else "capture",
+            "request_id": state.camera_request["request_id"],
+            "user_gesture_required": True,
+        }},
+    )
+
+
 def advance(state, toolset):
 
     state.missing_fields = find_missing_fields(
@@ -172,6 +223,10 @@ def advance(state, toolset):
 
     state.stage = action
 
+    if (state.camera_request and toolset.capture_image is None
+            and action in {"capture_image", "retake_image"}):
+        return request_camera(state, toolset, state.camera_request["operation"])
+
     if action == "human_escalation":
 
         return AgentResponse(
@@ -182,7 +237,9 @@ def advance(state, toolset):
     if action == "completed":
 
         return AgentResponse(
-            message="Your listing workflow is complete.",
+            message=("Your simulated listing workflow is complete; nothing was published."
+                     if state.submission_result.get("simulated") else
+                     "Your listing was submitted; live publication has not been verified."),
             action="completed",
             data=deepcopy(state.submission_result)
         )
@@ -197,6 +254,9 @@ def advance(state, toolset):
             }
         )
 
+    if action in {"capture_image", "retake_image"} and toolset.capture_image is None:
+        return request_camera(state, toolset, action)
+
     if action == "select_marketplace":
 
         return AgentResponse(
@@ -209,6 +269,9 @@ def advance(state, toolset):
 
     if action == "submit_listing":
 
+        if (toolset.prepare_payload is not mock_prepare_payload
+                or toolset.submit_listing is not mock_submit_listing):
+            toolset.check_access("prepare_listing", state.session_id, permission_context(state))
         state.submission_payload = toolset.prepare_payload(
             deepcopy(state.listing),
             state.marketplace
@@ -220,6 +283,7 @@ def advance(state, toolset):
         if not state.submission_payload:
             raise ValueError("Empty marketplace payload")
 
+    authorize_action(action, state, toolset)
     response = request_permission(action, state)
 
     return prepare_preview(response, action, state)
@@ -270,19 +334,28 @@ def handle_error(state, action):
 def execute_action(action, state, toolset):
 
     approval_id = consume_permission(action, state)
+    authorize_action(action, state, toolset, approval_id=approval_id)
 
     if action in ("capture_image", "retake_image"):
 
+        for operation, callback, mock in (
+            ("check_image_quality", toolset.check_image_quality, mock_check_image_quality),
+            ("analyse_image", toolset.analyse_image, mock_analyse_image),
+        ):
+            if callback is not mock:
+                toolset.check_access(operation, state.session_id, permission_context(state), approval_id)
         if state.goal == "retake_photo":
             state.goal = "capture_photo"
         image = toolset.capture_image()
 
-        if not image:
-            raise ValueError("Image capture failed")
+        if not isinstance(image, str) or not image.strip() or len(image) > 2048:
+            raise ValueError("Image capture returned an invalid reference")
 
         quality = toolset.check_image_quality(image)
+        if not isinstance(quality, dict) or type(quality.get("acceptable")) is not bool:
+            raise ValueError("Image quality check returned an invalid result")
 
-        if not quality.get("acceptable"):
+        if not quality["acceptable"]:
 
             if state.error_count >= 2:
 
@@ -292,9 +365,8 @@ def execute_action(action, state, toolset):
             state.stage = "retake_image"
             state.plan = build_plan(state, state.goal)
 
-            response = request_permission(
-                "retake_image", state
-            )
+            authorize_action("retake_image", state, toolset)
+            response = request_permission("retake_image", state)
 
             response.message = (
                 "The photograph is unclear. "
@@ -306,6 +378,8 @@ def execute_action(action, state, toolset):
             return response
 
         analysis = toolset.analyse_image(image)
+        if not isinstance(analysis, dict):
+            raise ValueError("Image analysis returned an invalid result")
 
         update_state(state, {
             "action": action,
@@ -346,8 +420,14 @@ def execute_action(action, state, toolset):
             approval_id
         )
 
-        if result.get("success") is not True:
+        if not isinstance(result, dict) or result.get("success") is not True:
             raise RuntimeError("Submission failed")
+        if not isinstance(result.get("listing_id"), str) or not result["listing_id"].strip():
+            raise RuntimeError("Submission receipt missing")
+        # Submission is not verified live publication. Never return an unverified link.
+        result = {key: value for key, value in result.items()
+                  if key not in {"url", "link", "listing_url", "product_url"}}
+        result["publication_verified"] = False
 
         update_state(state, {
             "action": action,
@@ -359,7 +439,7 @@ def execute_action(action, state, toolset):
         message = (
             "Listing submitted successfully in simulation."
             if result.get("simulated")
-            else "Listing submitted successfully."
+            else "Listing submitted; publication has not been verified."
         )
 
         return AgentResponse(
@@ -605,6 +685,8 @@ def handle_routed_action(message, state, toolset, extractor, decision):
     """Use model intent for planning and the original user turn for consent."""
     if decision["action"] == "escalate" or state.human_required:
         return escalate_to_human(state)
+    if state.submission_result is not None:
+        return advance(state, toolset)
     if state.pending_action and explicit_permission(message) is not None:
         action = state.pending_action
         approved = resolve_permission(message, state)
@@ -615,20 +697,48 @@ def handle_routed_action(message, state, toolset, extractor, decision):
         return advance(state, toolset)
 
     action = decision["action"]
+    if action in {"feedback_positive", "feedback_negative", "feedback_suggestion"}:
+        kind = action.removeprefix("feedback_")
+        return AgentResponse(
+            "Thanks for the feedback." if kind != "negative" else
+            "Thanks for telling me. What should I change?",
+            action="feedback", data={"kind": kind},
+        )
     if action == "pause":
         clear_permissions(state)
         state.stage = "paused"
         return AgentResponse(message="The workflow is paused.", action="paused")
+    if action == "recommend_price":
+        if toolset.recommend_price is not mock_recommend_price:
+            toolset.check_access(action, state.session_id, permission_context(state))
+        result = toolset.recommend_price(deepcopy(state.product))
+        if not isinstance(result, dict):
+            raise ValueError("Invalid pricing result")
+        price = result.get("recommended_price")
+        if type(price) not in (float, int) or not math.isfinite(price) or price <= 0:
+            return AgentResponse("I don't have enough pricing information to suggest a price.",
+                                 action=action)
+        simulated = result.get("simulated") is True
+        label = "Demo price (not live market data)" if simulated else "Suggested price"
+        return AgentResponse(
+            f"{label}: ₹{price:g} per item. Tell me the price you'd like to use.",
+            action=action, data={"recommended_price": price, "currency": "INR",
+                                 "simulated": simulated},
+        )
+    if state.stage == "paused" and action == "details":
+        return AgentResponse("Say resume to continue.", action="paused")
     if action in {"capture_photo", "retake_photo", "publish_listing"}:
         clear_permissions(state)
         state.goal = action
     if action == "marketplace" and decision["marketplace"] in MARKETPLACES.values():
-        clear_permissions(state)
-        state.marketplace = decision["marketplace"]
-        state.submission_payload = None
-        state.submission_approved = False
-        state.submission_result = None
-    if action in {"details", "publish_listing"}:
+        if state.submission_result is not None:
+            return advance(state, toolset)
+        if decision["marketplace"] != state.marketplace:
+            clear_permissions(state)
+            state.marketplace = decision["marketplace"]
+            state.submission_payload = None
+            state.submission_approved = False
+    if action in {"details", "publish_listing"} and explicit_permission(message) is None:
         details = extract_details(message, state, extractor)
         if details:
             update_product(state, details)

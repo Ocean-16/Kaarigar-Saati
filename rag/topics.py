@@ -38,4 +38,31 @@ def public_query(topic, facet):
     """Outbound text is assembled solely from public constants."""
     if topic not in TOPICS or facet not in SEARCH_FACETS:
         return None
+    if topic == "ONDC" and facet in ("process", "requirements"):
+        return (
+            "ONDC seller application seller network "
+            "participant small business onboarding"
+        )
+
     return f"{topic} {SEARCH_FACETS[facet]}"
+
+
+def public_queries(topic, facet):
+    """Generate bounded public search alternatives."""
+
+    primary = public_query(topic, facet)
+
+    if not primary:
+        return ()
+
+    alternatives = {
+        "requirements": "eligibility criteria official FAQ conditions",
+        "benefits": "benefits features official scheme guidance",
+        "process": "how to join seller onboarding registration official guide",
+        "changes": "official notification revised policy effective date",
+        "general": "official documentation frequently asked questions",
+    }
+
+    secondary = f"{topic} {alternatives[facet]}"
+
+    return tuple(dict.fromkeys((primary, secondary)))

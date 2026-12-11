@@ -1,6 +1,6 @@
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import ContextManager, Optional, Protocol
 
 
 @dataclass
@@ -35,6 +35,7 @@ class AgentState:
     permissions: dict = field(default_factory=dict)
 
     image_approved: bool = False
+    camera_request: Optional[dict] = None  # UI directive, not camera permission
 
     listing: Optional[dict] = None
     listing_approved: bool = False
@@ -57,3 +58,9 @@ class AgentResponse:
     action: Optional[str] = None
     data: dict = field(default_factory=dict)
     requires_permission: bool = False
+
+
+class AgentStorage(Protocol):
+    """Person 2 adapter boundary. Serialize edits per authenticated session."""
+
+    def edit(self, session_id: str) -> ContextManager[AgentState]: ...

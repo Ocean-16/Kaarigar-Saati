@@ -1,0 +1,25 @@
+cat >> .gitignore <<'EOF'
+
+.env
+.env.*
+!.env.example
+*.bak
+*.pyc
+__pycache__/
+.venv/
+venv/
+.DS_Store
+*.db
+*.sqlite
+*.sqlite3
+*.zip
+rag/cache_data/
+models/
+logs/
+uploads/
+credentials/
+secrets/
+EOF
+rag/vector_store/
+*.backup.json
+training/dataset/

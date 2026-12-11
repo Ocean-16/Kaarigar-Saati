@@ -73,7 +73,7 @@ def request_permission(action, state):
 
     state.permissions[action] = {
         "granted": False,
-        "approval_id": None,
+        "approval_id": str(uuid4()),
         "context": permission_context(state)
     }
 
@@ -107,7 +107,7 @@ def resolve_permission(message, state):
     if choice is True:
 
         record["granted"] = True
-        record["approval_id"] = str(uuid4())
+        record["approval_id"] = record.get("approval_id") or str(uuid4())
 
         state.pending_action = None
 
@@ -127,7 +127,7 @@ def verify_permission(action, state):
 
     record = state.permissions.get(action)
 
-    if not record or not record["granted"]:
+    if not record or not record["granted"] or not record.get("approval_id"):
         return False
 
     if record["context"] != permission_context(state):
