@@ -1,0 +1,91 @@
+{
+  "code": "en",
+  "name": "English",
+  "aliases": [
+    "english",
+    "en-in",
+    "en-us"
+  ],
+  "review_status": "needs_speaker_testing",
+  "speech": {
+    "asr": "whisper",
+    "tts": "dhvaani",
+    "tts_experimental": false,
+    "asr_prompt": "Artisan product descriptions and voice commands: take a photo; retake; approve this proposal; reject this proposal; talk to a human. Craft terms: handloom, terracotta, chikankari, kantha, bandhani.",
+    "asr_model": "small",
+    "asr_language": "en"
+  },
+  "accept_english_commands": false,
+  "commands": {
+    "capture": [
+      "capture",
+      "take a photo",
+      "take photo",
+      "take a picture",
+      "capture photo",
+      "capture the photo"
+    ],
+    "retake": [
+      "retake",
+      "retake photo",
+      "retake the photo",
+      "take another photo",
+      "take the photo again",
+      "take a photo again",
+      "take photo again"
+    ],
+    "approve": [
+      "approve",
+      "approve it",
+      "i approve",
+      "accept this proposal",
+      "approve this price"
+    ],
+    "reject": [
+      "reject",
+      "reject it",
+      "i reject",
+      "reject this proposal",
+      "decline this offer"
+    ],
+    "talk_to_human": [
+      "talk to human",
+      "talk to a human",
+      "speak to a person",
+      "talk to a coordinator",
+      "connect me to a human",
+      "i need human help"
+    ]
+  },
+  "negations": [
+    "no",
+    "not",
+    "never",
+    "don't",
+    "dont",
+    "can't",
+    "cannot",
+    "without"
+  ],
+  "polite_prefixes": [
+    "please"
+  ],
+  "polite_suffixes": [
+    "please"
+  ],
+  "prompts": {
+    "unclear_speech": "I could not hear you clearly. Please say that again.",
+    "unclear_command": "Please say one action clearly: take a photo, retake, approve, reject, or talk to a person.",
+    "confirm_approve": "Do you want to approve the proposal just read to you?",
+    "confirm_reject": "Do you want to reject the proposal just read to you?",
+    "human_handoff": "You asked to speak to a coordinator.",
+    "confirm_capture": "Do you want to take a photo?",
+    "confirm_retake": "Do you want to take another photo?"
+  },
+  "uncertain_command_words": [
+    "approved",
+    "rejected",
+    "accepted",
+    "approval"
+  ]
+}

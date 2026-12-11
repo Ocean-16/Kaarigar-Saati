@@ -1,0 +1,376 @@
+{
+  "version": 1,
+  "notes": "Starting craft spellings. Only safe aliases are replaced. Add observed ASR mistakes after speaker review; do not convert ambiguous words, personal names, materials or numbers automatically. Marwari equivalents are pending native review. Assamese entries are draft translations pending native review; no unobserved Assamese ASR errors are automatically corrected.",
+  "terms": [
+    {
+      "id": "handmade",
+      "canonical": {
+        "en": "handmade",
+        "hi": "हस्तनिर्मित",
+        "as": "হস্তনিৰ্মিত"
+      },
+      "safe_aliases": {
+        "en": [
+          "hand made"
+        ],
+        "hi": [],
+        "as": []
+      }
+    },
+    {
+      "id": "handloom",
+      "canonical": {
+        "en": "handloom",
+        "hi": "हथकरघा",
+        "as": "তাঁতশাল"
+      },
+      "safe_aliases": {
+        "en": [
+          "hand loom"
+        ],
+        "hi": [],
+        "as": []
+      }
+    },
+    {
+      "id": "handwoven",
+      "canonical": {
+        "en": "handwoven",
+        "hi": "हाथ से बुना",
+        "as": "হাতে বোৱা"
+      },
+      "safe_aliases": {
+        "en": [
+          "hand woven"
+        ],
+        "hi": [],
+        "as": []
+      }
+    },
+    {
+      "id": "terracotta",
+      "canonical": {
+        "en": "terracotta",
+        "hi": "टेराकोटा"
+      },
+      "safe_aliases": {
+        "en": [
+          "terracota"
+        ],
+        "hi": [
+          "टेरा कोटा"
+        ]
+      }
+    },
+    {
+      "id": "papier_mache",
+      "canonical": {
+        "en": "papier-mâché",
+        "hi": "पेपर माशे"
+      },
+      "safe_aliases": {
+        "en": [
+          "papier mache",
+          "paper mache"
+        ],
+        "hi": []
+      }
+    },
+    {
+      "id": "block_printing",
+      "canonical": {
+        "en": "block printing",
+        "hi": "ब्लॉक प्रिंटिंग"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": []
+      }
+    },
+    {
+      "id": "woodcarving",
+      "canonical": {
+        "en": "woodcarving",
+        "hi": "लकड़ी की नक्काशी"
+      },
+      "safe_aliases": {
+        "en": [
+          "wood carving"
+        ],
+        "hi": []
+      }
+    },
+    {
+      "id": "embroidery",
+      "canonical": {
+        "en": "embroidery",
+        "hi": "कढ़ाई",
+        "as": "এমব্ৰইডাৰী"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": [],
+        "as": []
+      }
+    },
+    {
+      "id": "weaving",
+      "canonical": {
+        "en": "weaving",
+        "hi": "बुनाई",
+        "as": "বয়ন"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": [],
+        "as": []
+      }
+    },
+    {
+      "id": "pottery",
+      "canonical": {
+        "en": "pottery",
+        "hi": "मिट्टी के बर्तन",
+        "as": "মাটিৰ বাচন"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": [],
+        "as": []
+      }
+    },
+    {
+      "id": "bamboo",
+      "canonical": {
+        "en": "bamboo",
+        "hi": "बांस",
+        "as": "বাঁহ"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": [
+          "बाँस"
+        ],
+        "as": []
+      }
+    },
+    {
+      "id": "brass",
+      "canonical": {
+        "en": "brass",
+        "hi": "पीतल",
+        "as": "পিতল"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": [],
+        "as": []
+      }
+    },
+    {
+      "id": "lacquer",
+      "canonical": {
+        "en": "lacquer",
+        "hi": "लाख"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": []
+      }
+    },
+    {
+      "id": "chikankari",
+      "canonical": {
+        "en": "chikankari",
+        "hi": "चिकनकारी"
+      },
+      "safe_aliases": {
+        "en": [
+          "chikan kari"
+        ],
+        "hi": [
+          "चिकन कारी"
+        ]
+      }
+    },
+    {
+      "id": "kantha",
+      "canonical": {
+        "en": "kantha",
+        "hi": "कांथा"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": []
+      }
+    },
+    {
+      "id": "bandhani",
+      "canonical": {
+        "en": "bandhani",
+        "hi": "बंधनी"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": []
+      }
+    },
+    {
+      "id": "photo",
+      "canonical": {
+        "en": "photo",
+        "hi": "फोटो",
+        "as": "ফটো"
+      },
+      "safe_aliases": {
+        "hi": [
+          "फोट्तो"
+        ],
+        "as": []
+      },
+      "notes": "Observed on a real Hindi voice recording; a command changed by normalization still requires confirmation."
+    },
+    {
+      "id": "gamocha",
+      "canonical": {
+        "en": "gamocha",
+        "as": "গামোচা"
+      },
+      "safe_aliases": {
+        "as": []
+      },
+      "notes": "Assamese craft term; draft wording needs native review. No guessed ASR aliases."
+    },
+    {
+      "id": "muga_silk",
+      "canonical": {
+        "en": "muga silk",
+        "as": "মুগা ৰেচম"
+      },
+      "safe_aliases": {
+        "as": []
+      },
+      "notes": "Assamese craft term; draft wording needs native review. No guessed ASR aliases."
+    },
+    {
+      "id": "eri_silk",
+      "canonical": {
+        "en": "eri silk",
+        "as": "এৰী ৰেচম"
+      },
+      "safe_aliases": {
+        "as": []
+      },
+      "notes": "Assamese craft term; draft wording needs native review. No guessed ASR aliases."
+    },
+    {
+      "id": "pat_silk",
+      "canonical": {
+        "en": "pat silk",
+        "as": "পাট ৰেচম"
+      },
+      "safe_aliases": {
+        "as": []
+      },
+      "notes": "Assamese craft term; draft wording needs native review. No guessed ASR aliases."
+    },
+    {
+      "id": "mekhela_chador",
+      "canonical": {
+        "en": "mekhela chador",
+        "as": "মেখেলা চাদৰ"
+      },
+      "safe_aliases": {
+        "as": []
+      },
+      "notes": "Assamese craft term; draft wording needs native review. No guessed ASR aliases."
+    },
+    {
+      "id": "jaapi",
+      "canonical": {
+        "en": "jaapi",
+        "as": "জাপি"
+      },
+      "safe_aliases": {
+        "as": []
+      },
+      "notes": "Assamese craft term; draft wording needs native review. No guessed ASR aliases."
+    },
+    {
+      "id": "xorai",
+      "canonical": {
+        "en": "xorai",
+        "as": "শৰাই"
+      },
+      "safe_aliases": {
+        "as": []
+      },
+      "notes": "Assamese craft term; draft wording needs native review. No guessed ASR aliases."
+    }
+  ],
+  "ambiguous_hearings": [
+    {
+      "heard": {
+        "en": [
+          "chicken curry"
+        ],
+        "hi": [
+          "चिकन करी"
+        ]
+      },
+      "possible_term": {
+        "en": "chikankari",
+        "hi": "चिकनकारी"
+      },
+      "prompt": {
+        "en": "Did you mean chikankari embroidery, or something else?",
+        "hi": "क्या आपका मतलब चिकनकारी कढ़ाई से है या कुछ और?"
+      }
+    },
+    {
+      "heard": {
+        "en": [
+          "lack"
+        ]
+      },
+      "possible_term": {
+        "en": "lacquer"
+      },
+      "prompt": {
+        "en": "Did you mean lacquer, or something else?"
+      }
+    },
+    {
+      "heard": {
+        "en": [
+          "kanta"
+        ],
+        "hi": [
+          "कांटा"
+        ]
+      },
+      "possible_term": {
+        "en": "kantha",
+        "hi": "कांथा"
+      },
+      "prompt": {
+        "en": "Did you mean kantha embroidery, or something else?",
+        "hi": "क्या आपका मतलब कांथा कढ़ाई से है या कुछ और?"
+      }
+    },
+    {
+      "heard": {
+        "as": [
+          "পাট"
+        ]
+      },
+      "possible_term": {
+        "as": "পাট ৰেচম"
+      },
+      "prompt": {
+        "as": "আপুনি পাট ৰেচম বুজাইছে নে মৰাপাট বুজাইছে?"
+      },
+      "notes": "Pat silk and jute must not be silently substituted; ask in craft-description context."
+    }
+  ]
+}

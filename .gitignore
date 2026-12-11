@@ -1,0 +1,9 @@
+.venv/
+.env
+__pycache__/
+.models/
+voice/output/
+voice/recordings/
+.env.*
+!.env.example
+.DS_Store
