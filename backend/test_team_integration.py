@@ -14,6 +14,33 @@ from backend.agent_adapter import BackendAgentStore
 
 
 class TeamIntegration(unittest.TestCase):
+    def test_karigar_checklist_survives_unavailable_answer_generation(self):
+        question = "Heyy, can you tell me what documents are needed to complete registration in Amazon Karigar"
+        decision = {
+            "route": "local_knowledge", "topic": "Amazon Karigar", "facet": "process",
+            "ambiguous": False, "language": "en", "retrieval_query": question,
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            paths = {"KAARIGAR_DB": str(Path(folder) / "test.db"),
+                     "SAATI_WEB_DB": str(Path(folder) / "web.db"), "SAATI_OFFLINE": "1"}
+            with (patch.dict(os.environ, paths), TestClient(app) as client,
+                  patch("rag.router.IntelligentRouter.route", return_value=decision),
+                  patch("rag.hybrid_engine.is_fresh", return_value=True),
+                  patch("agent.llm.OllamaClient.generate_json", side_effect=LLMError("unavailable")),
+                  patch("rag.reranker.evidence_reranker.rerank", side_effect=OSError("no reranker"))):
+                owner = client.post("/sessions").json()["token"]
+                response = client.post(
+                    "/conversation", headers={"Authorization": "Bearer " + owner},
+                    json={"market": "Amazon Karigar", "language": "en", "message": question},
+                )
+        self.assertEqual(response.status_code, 200, response.text)
+        reply = response.json()
+        self.assertEqual(reply["agent_result"]["verification_mode"], "reviewed_faq")
+        self.assertIn("GST registration", reply["reply"])
+        self.assertIn("PAN", reply["reply"])
+        self.assertIn("https://sell.amazon.in/grow-your-business/amazon-karigar", reply["reply"])
+        self.assertFalse(reply["live_verified"])
+
     def test_assistant_history_is_scoped_to_session_and_marketplace(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"KAARIGAR_DB": str(Path(folder)/"test.db")}), TestClient(app) as client:
             owner = client.post("/sessions").json()["token"]
