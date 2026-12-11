@@ -1,0 +1,122 @@
+from contextlib import asynccontextmanager
+from typing import Literal
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field, StringConstraints
+from typing import Annotated
+
+from .database import db, initialize, new_id, save_conversation, save_product, submit_listing
+from .storage import save_image
+
+
+@asynccontextmanager
+async def lifespan(app):
+    initialize()
+    yield
+
+
+app = FastAPI(title="Kaarigar Saathi mobile demo", lifespan=lifespan)
+Market = Literal["Amazon Karigar", "Flipkart"]
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500)]
+
+
+def session(authorization: str = Header(default="")):
+    token = authorization.removeprefix("Bearer ")
+    with db() as c:
+        if not authorization.startswith("Bearer ") or not c.execute("SELECT 1 FROM sessions WHERE id=?", (token,)).fetchone():
+            raise HTTPException(401, "Start a demo session")
+    return token
+
+
+class Product(BaseModel):
+    market: Market
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+    description: ShortText
+    image_id: str
+
+
+class Decision(BaseModel):
+    decision: Literal["approve", "reject"]
+
+
+class Submission(BaseModel):
+    product_id: str
+    approval_id: str = Field(min_length=1)
+
+
+class Message(BaseModel):
+    message: ShortText
+    market: Market
+    language: Literal["en", "te"] = "en"
+
+
+@app.post("/sessions")
+def create_session():
+    token = new_id()
+    with db() as c:
+        c.execute("INSERT INTO sessions VALUES(?)", (token,))
+    return {"token": token}
+
+
+@app.post("/images")
+async def upload(request: Request, owner=Depends(session)):
+    image = bytearray()
+    async for chunk in request.stream():
+        if len(image) + len(chunk) > 8 * 1024 * 1024:
+            raise HTTPException(413, "Photo exceeds 8 MB")
+        image.extend(chunk)
+    return {"image_id": save_image(bytes(image), owner)}
+
+
+@app.get("/images/{image_id}")
+def photo(image_id: str, owner=Depends(session)):
+    with db() as c:
+        row = c.execute("SELECT jpeg FROM images WHERE id=? AND session=?", (image_id, owner)).fetchone()
+    if not row:
+        raise HTTPException(404, "Photo unavailable")
+    return Response(row["jpeg"], media_type="image/jpeg")
+
+
+@app.post("/products")
+def draft(data: Product, owner=Depends(session)):
+    return {"product_id": save_product({**data.model_dump(), "session": owner})}
+
+
+@app.post("/products/{product_id}/decision")
+def decide(product_id: str, data: Decision, owner=Depends(session)):
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute("SELECT status,approval FROM products WHERE id=? AND session=?", (product_id, owner)).fetchone()
+        if not row:
+            raise HTTPException(404, "Listing unavailable")
+        target = "approved" if data.decision == "approve" else "rejected"
+        if row["status"] == target:
+            return {"status": target, "approval_id": row["approval"]}
+        if row["status"] == "submitted" or (target == "approved" and row["status"] != "draft"):
+            raise HTTPException(409, "Create a new draft to change this listing")
+        approval = new_id() if target == "approved" else None
+        c.execute("UPDATE products SET status=?,approval=? WHERE id=?", (target, approval, product_id))
+    return {"status": target, "approval_id": approval}
+
+
+@app.post("/submissions")
+def submit(data: Submission, owner=Depends(session)):
+    return submit_listing({"product_id": data.product_id, "session": owner}, data.approval_id)
+
+
+@app.post("/conversation")
+def chat(data: Message, owner=Depends(session)):
+    # Adapter for the team's process_message(message, state).
+    reply = (f"{data.market} కోసం ఫోటో తీసి, పేరు, వివరాలు తనిఖీ చేసి ఆమోదించండి."
+             if data.language == "te" else f"For {data.market}, take a photo, review the product name and details, then approve your listing.")
+    save_conversation(owner, {"artisan": data.message, "assistant": reply})
+    return {"reply": reply, "mock": True}
+
+
+@app.post("/assistance")
+def help_request(data: Message, owner=Depends(session)):
+    ticket = new_id()
+    with db() as c:
+        c.execute("INSERT INTO assistance VALUES(?,?,?)", (ticket, owner, data.message))
+    return {"ticket": ticket, "simulated": True}
