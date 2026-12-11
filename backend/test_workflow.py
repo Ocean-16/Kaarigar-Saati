@@ -24,6 +24,7 @@ class MobileWorkflow(unittest.TestCase):
             photo = client.post("/images", headers=headers, content=jpeg.getvalue()).json()["image_id"]
             self.assertEqual(client.get("/images/" + photo, headers=headers).content, jpeg.getvalue())
             self.assertEqual(client.get("/images/" + photo, headers=other).status_code, 404)
+            receipts = {}
             for market in ("Amazon Karigar", "Flipkart"):
                 data = dict(market=market, title="Scarf", description="Striped border", image_id=photo)
                 self.assertEqual(client.post("/products", json=data, headers=other).status_code, 404)
@@ -42,8 +43,15 @@ class MobileWorkflow(unittest.TestCase):
                     self.assertTrue(receipt["simulated"])
                     self.assertEqual(receipt["market"], market)
                     self.assertEqual(client.post("/submissions", headers=headers, json=submission).json(), receipt)
+                    receipts[market] = receipt["receipt"]
                 message = dict(message="What next?", market=market, language="te")
                 self.assertIn(market, client.post("/conversation", headers=headers, json=message).json()["reply"])
                 self.assertIn("ticket", client.post("/assistance", headers=headers, json=message).json())
+            with TestClient(app) as reopened:
+                history = reopened.get("/submissions", headers=headers).json()["listings"]
+                self.assertEqual(len(history), 2)
+                self.assertEqual({item["market"]: item["receipt"] for item in history}, receipts)
+                self.assertEqual(reopened.get("/submissions", headers=other).json(), {"listings": []})
+                self.assertEqual(reopened.get("/submissions").status_code, 401)
             with db() as c:
                 self.assertEqual(c.execute("SELECT COUNT(*) FROM messages").fetchone()[0], 4)

@@ -119,6 +119,17 @@ def submit(data: Submission, owner=Depends(session)):
     return submit_listing({"product_id": data.product_id, "session": owner}, data.approval_id)
 
 
+@app.get("/submissions")
+def submission_history(owner=Depends(session)):
+    with db() as connection:
+        rows = connection.execute(
+            "SELECT id AS product_id, market, title, description, receipt FROM products "
+            "WHERE session=? AND status='submitted' AND receipt IS NOT NULL ORDER BY rowid DESC",
+            (owner,),
+        ).fetchall()
+    return {"listings": [dict(row) for row in rows]}
+
+
 @app.post("/conversation")
 def chat(data: Message, owner=Depends(session), factory=Depends(agent_factory)):
     bot = factory(owner, market=data.market, language=data.language)

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -6,7 +6,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { VoiceInput } from './VoiceInput';
 import { useAudioPlayer } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
-import { api, uploadPhoto } from './api';
+import { api, getSubmittedListings, uploadPhoto } from './api';
 
 const marketplaces = {
   'Amazon Karigar': 'https://sell.amazon.in/grow-your-business/amazon-karigar',
@@ -43,6 +43,7 @@ function Journey() {
   const [approval, setApproval] = useState('');
   const [notice, say] = useState('');
   const [receipt, setReceipt] = useState('');
+  const [submittedListings, setSubmittedListings] = useState(null);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const camera = useRef(null);
@@ -63,27 +64,9 @@ function Journey() {
   useEffect(() => () => {
     if (playbackFile.current?.exists) playbackFile.current.delete();
   }, []);
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (lock.current) return true;
-      if (chat) {
-        setChat(false);
-        return true;
-      }
-      if (step === 'camera') go(cameraFrom.current);
-      else if (step === 'photo') go(photoFrom.current);
-      else if (step === 'onboard') go(onboardingFrom.current);
-      else if (step === 'done') startAnotherListing();
-      else if (previousScreen[step]) go(previousScreen[step]);
-      else return false;
-      say('');
-      return true;
-    });
-    return () => subscription.remove();
-  }, [chat, step]);
   const t = (en, te) => lang === 'te' ? te : en;
 
-  function startAnotherListing() {
+  const startAnotherListing = useCallback(() => {
     setTitle('');
     setDescription('');
     setUri('');
@@ -92,7 +75,32 @@ function Journey() {
     setApproval('');
     setProduct('');
     setReceipt('');
-    go('market');
+    go('options');
+  }, []);
+
+  const backWithinJourney = useCallback(() => {
+    if (submittedListings !== null) setSubmittedListings(null);
+    else if (chat) setChat(false);
+    else if (step === 'camera') go(cameraFrom.current);
+    else if (step === 'photo') go(photoFrom.current);
+    else if (step === 'onboard') go(onboardingFrom.current);
+    else if (step === 'done') go('submitted');
+    else if (step === 'submitted') startAnotherListing();
+    else if (previousScreen[step]) go(previousScreen[step]);
+    else return false;
+    say('');
+    return true;
+  }, [chat, startAnotherListing, step, submittedListings]);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () =>
+      lock.current || backWithinJourney());
+    return () => subscription.remove();
+  }, [backWithinJourney]);
+
+  async function openSubmissionHistory() {
+    const result = await getSubmittedListings();
+    setSubmittedListings(result.listings);
   }
 
   function openOnboarding(from) {
@@ -201,14 +209,23 @@ function Journey() {
     onboard:t('Prepare to register','నమోదుకు సిద్ధం కండి'), options:t('Your shop','మీ దుకాణం'),
     camera:t('Take a product photo','ఉత్పత్తి ఫోటో తీయండి'), photo:t('Use this photo?','ఈ ఫోటో వాడాలా?'),
     details:t('Describe your product','ఉత్పత్తిని వివరించండి'), review:t('Review your listing','మీ లిస్టింగ్ చూడండి'),
-    approved:t('Listing approved','లిస్టింగ్ ఆమోదించారు'), done:t('Demo submission complete','డెమో సమర్పణ పూర్తయింది')
+    approved:t('Listing approved','లిస్టింగ్ ఆమోదించారు'), submitted:t('Submitted listing','సమర్పించిన లిస్టింగ్'), done:t('Demo submission complete','డెమో సమర్పణ పూర్తయింది')
   };
   return <SafeAreaView style={styles.safe}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
     <Text style={styles.brand}>Kaarigar Saathi</Text>
     {button(lang==='te'?'English':'తెలుగు','language-outline',()=>{const next=lang==='te'?'en':'te';setLang(next);setVoiceLanguage(next);})}
-    {!!market && step!=='market' && <Text style={styles.label}>{market}</Text>}
-    {heading(chat?t('Ask Saathi','సాథిని అడగండి'):headings[step])}
-    {chat ? <>
+    {!!market && step!=='market' && submittedListings===null && <Text style={styles.label}>{market}</Text>}
+    {heading(submittedListings!==null?t('Submitted listings','సమర్పించిన లిస్టింగులు'):chat?t('Ask Saathi','సాథిని అడగండి'):headings[step])}
+    {submittedListings!==null ? <>
+      {submittedListings.length===0 && <Text style={styles.body}>{t('No demo listings submitted yet.','ఇంకా డెమో లిస్టింగులు సమర్పించలేదు.')}</Text>}
+      {submittedListings.map(item=><View key={item.product_id} style={styles.listingSummary}>
+        <Text style={styles.label}>{item.title}</Text>
+        <Text style={styles.body}>{item.market}</Text>
+        <Text style={styles.body}>{item.description}</Text>
+        <Text selectable style={styles.body}>{t('Demo receipt','డెమో రసీదు')} · {item.receipt}</Text>
+      </View>)}
+      {button(t('Back','వెనక్కి'),'arrow-back',backWithinJourney)}
+    </> : chat ? <>
       {messages.map((m,i)=><Text key={i} style={styles.body}>{m}</Text>)}
       {messages.length>0 && button(t('Hear latest reply','చివరి జవాబు వినండి'),'volume-high-outline',()=>readAloud(messages[messages.length-1],replyLanguage))}
       {field(t('Your question','మీ ప్రశ్న'), question, setQuestion,'question')}
@@ -263,8 +280,14 @@ function Journey() {
         {step==='review'?button(t('Approve','ఆమోదించు'),'checkmark-circle',()=>propose('approve'),true):
           button(t('Submit demo listing','డెమో లిస్టింగ్ పంపండి'),'send-outline',async()=>{const result=await api('/submissions',{product_id:product,approval_id:approval});setReceipt(result.receipt);go('done');},true)}
         {button(t('Reject and edit','తిరస్కరించి సవరించండి'),'create-outline',()=>propose('reject'))}</>}
+      {step==='submitted' && <>{photo}<Text style={styles.label}>{title}</Text><Text style={styles.body}>{description}</Text>
+        {button(t('View demo receipt','డెమో రసీదు చూడండి'),'receipt-outline',()=>go('done'),true)}</>}
       {step==='done' && <><Text selectable style={styles.body}>{t('Demo receipt','డెమో రసీదు')} · {receipt}</Text>
         {button(t('Start another listing','మరో లిస్టింగ్ ప్రారంభించండి'),'add-circle-outline',startAnotherListing)}</>}
+      {['market','options','done','submitted'].includes(step) &&
+        button(t('Submitted listings','సమర్పించిన లిస్టింగులు'),'list-outline',openSubmissionHistory)}
+      {['photo','review','approved','done','submitted'].includes(step) &&
+        button(t('Back','వెనక్కి'),'arrow-back',backWithinJourney)}
       {['seller','options','onboard','camera','photo','details','review','approved'].includes(step) && button(t('Speak a command','ఆదేశం చెప్పండి'),'mic-outline',()=>listen('command'))}
       {!!market && step!=='market' && button(t('Ask Saathi','సాథిని అడగండి'),'chatbubbles-outline',()=>{if(step==='camera')setCameraReady(false);setChat(true);})}
     </>}
@@ -292,5 +315,6 @@ const styles=StyleSheet.create({
   label:{fontSize:20,fontWeight:'600',color:'#20372e'},body:{fontSize:18,lineHeight:28,color:'#243a32'},
   action:{minHeight:56,padding:14,borderRadius:14,borderWidth:1,borderColor:'#63786d',backgroundColor:'#fffdf8',flexDirection:'row',gap:12,alignItems:'center'},
   primary:{backgroundColor:'#245447'},dim:{opacity:0.6},buttonText:{flexShrink:1,fontSize:18,fontWeight:'600',color:'#234737'},white:{color:'white'},
+  listingSummary:{padding:14,gap:4,borderWidth:1,borderColor:'#63786d',borderRadius:14,backgroundColor:'#fffdf8'},
   photo:{width:'100%',height:300,borderRadius:12},input:{marginVertical:10,padding:14,minHeight:56,fontSize:18,color:'#172e28',borderWidth:1,borderRadius:10,backgroundColor:'white'}
 });

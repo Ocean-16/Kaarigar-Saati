@@ -13,7 +13,7 @@ python -m pip install -r backend/requirements.txt
 python -m uvicorn backend.api:app --host 0.0.0.0 --port 8000
 ```
 
-The API reference is at http://localhost:8000/docs. For local development, use a trusted network and sample product photos. Data is stored in `backend/data/app.sqlite3`. Each app launch starts a fresh demo session. Persistent user accounts and a help-desk connection are future integrations.
+The API reference is at http://localhost:8000/docs. For local development, use a trusted network and sample product photos. Data is stored in `backend/data/app.sqlite3`. The mobile app keeps its demo session on the device so Submitted listings survives an app restart while the same backend database and app data are available. Persistent user accounts, draft recovery after a full close, and a help-desk connection are future integrations.
 
 ### Run the mobile app on Android
 
