@@ -80,7 +80,16 @@
     "confirm_reject": "Do you want to reject the proposal just read to you?",
     "human_handoff": "You asked to speak to a coordinator.",
     "confirm_capture": "Do you want to take a photo?",
-    "confirm_retake": "Do you want to take another photo?"
+    "confirm_retake": "Do you want to take another photo?",
+    "confirm_transcript": "I heard: {text}. Is that correct?",
+    "challenge_expired": "This code has expired. Please request a new code and repeat it.",
+    "challenge_mismatch": "The spoken digits did not match the code. Please repeat the displayed code, one digit at a time.",
+    "challenge_unclear": "I could not understand the code digits. Please repeat them, one digit at a time.",
+    "challenge_invalid": "This code is not ready to use. Please request a new code.",
+    "multiple_speakers": "Please ask one person to speak at a time and record again.",
+    "greeting": "Hello. I am Kaarigar Saathi. How can I help you?",
+    "describe_product": "Please describe your handmade product.",
+    "ask_photo": "Please take a clear photo of your product."
   },
   "uncertain_command_words": [
     "approved",

@@ -1,32 +1,84 @@
 {
   "code": "as",
   "name": "Assamese",
-  "aliases": ["assamese", "as-in", "অসমীয়া", "অসমীয়া"],
-  "review_status": "draft_needs_native_review_and_speaker_testing",
+  "aliases": [
+    "assamese",
+    "as-in",
+    "অসমীয়া",
+    "অসমীয়া"
+  ],
+  "review_status": "commands_reviewed_prompts_needs_native_review_and_speaker_testing",
   "speech": {
     "asr": "sravaani",
-    "expected_scripts": ["BENGALI", "LATIN"],
+    "expected_scripts": [
+      "BENGALI",
+      "LATIN"
+    ],
     "tts": "dhvaani",
     "tts_reference": "hi",
     "tts_experimental": true
   },
   "accept_english_commands": true,
   "commands": {
-    "capture": ["ফটো তোলক", "ছবি তোলক"],
-    "retake": ["আকৌ ফটো তোলক", "পুনৰ ফটো তোলক", "ফটোখন আকৌ তোলক"],
-    "approve": ["অনুমোদন কৰক", "মই অনুমোদন দিছোঁ", "এই প্ৰস্তাৱটো অনুমোদন কৰক", "এই দামটো অনুমোদন কৰক"],
-    "reject": ["নাকচ কৰক", "এই প্ৰস্তাৱটো নাকচ কৰক", "প্ৰস্তাৱটো নাকচ কৰক", "বাতিল কৰক"],
-    "talk_to_human": ["মানুহৰ সৈতে কথা পাতিব বিচাৰোঁ", "মোক এজন মানুহৰ সৈতে কথা পতাই দিয়ক", "সহায়কাৰীৰ সৈতে কথা পাতিব বিচাৰোঁ"]
+    "capture": [
+      "ফটো তোলক",
+      "ছবি তোলক"
+    ],
+    "retake": [
+      "আকৌ ফটো তোলক",
+      "পুনৰ ফটো তোলক",
+      "ফটোখন আকৌ তোলক"
+    ],
+    "approve": [
+      "অনুমোদন কৰক",
+      "মই অনুমোদন দিছোঁ",
+      "এই প্ৰস্তাৱটো অনুমোদন কৰক",
+      "এই দামটো অনুমোদন কৰক"
+    ],
+    "reject": [
+      "নাকচ কৰক",
+      "এই প্ৰস্তাৱটো নাকচ কৰক",
+      "প্ৰস্তাৱটো নাকচ কৰক",
+      "বাতিল কৰক"
+    ],
+    "talk_to_human": [
+      "মানুহৰ সৈতে কথা পাতিব বিচাৰোঁ",
+      "মোক এজন মানুহৰ সৈতে কথা পতাই দিয়ক",
+      "সহায়কাৰীৰ সৈতে কথা পাতিব বিচাৰোঁ"
+    ]
   },
-  "negations": ["নকৰিব", "নিদিব", "নহয়", "নাই", "নালাগে", "নালাগিব", "নুতুলিব", "নিবিচাৰোঁ"],
+  "negations": [
+    "নকৰিব",
+    "নিদিব",
+    "নহয়",
+    "নাই",
+    "নালাগে",
+    "নালাগিব",
+    "নুতুলিব",
+    "নিবিচাৰোঁ"
+  ],
   "negated_commands": {
-    "capture": ["ফটো নুতুলিব", "ফটো তুলিব নালাগে"],
-    "retake": ["আকৌ ফটো নুতুলিব"],
-    "approve": ["অনুমোদন নকৰিব"],
-    "reject": ["নাকচ নকৰিব"],
-    "talk_to_human": ["মানুহৰ সৈতে কথা পাতিব নিবিচাৰোঁ"]
+    "capture": [
+      "ফটো নুতুলিব",
+      "ফটো তুলিব নালাগে"
+    ],
+    "retake": [
+      "আকৌ ফটো নুতুলিব"
+    ],
+    "approve": [
+      "অনুমোদন নকৰিব"
+    ],
+    "reject": [
+      "নাকচ নকৰিব"
+    ],
+    "talk_to_human": [
+      "মানুহৰ সৈতে কথা পাতিব নিবিচাৰোঁ"
+    ]
   },
-  "polite_prefixes": ["অনুগ্ৰহ কৰি", "অনুগ্রহ কৰি"],
+  "polite_prefixes": [
+    "অনুগ্ৰহ কৰি",
+    "অনুগ্রহ কৰি"
+  ],
   "polite_suffixes": [],
   "prompts": {
     "unclear_speech": "আপোনাৰ মাত স্পষ্টকৈ শুনা নগ'ল। অনুগ্ৰহ কৰি আকৌ কওক।",
@@ -35,8 +87,29 @@
     "confirm_retake": "আপুনি আকৌ ফটো তুলিব বিচাৰে নেকি?",
     "confirm_approve": "এতিয়া শুনোৱা প্ৰস্তাৱটো আপুনি অনুমোদন কৰিব বিচাৰে নেকি?",
     "confirm_reject": "এতিয়া শুনোৱা প্ৰস্তাৱটো আপুনি নাকচ কৰিব বিচাৰে নেকি?",
-    "human_handoff": "আপুনি সহায়কাৰীৰ সৈতে কথা পাতিবলৈ অনুৰোধ কৰিছে।"
+    "human_handoff": "আপুনি সহায়কাৰীৰ সৈতে কথা পাতিবলৈ অনুৰোধ কৰিছে।",
+    "confirm_transcript": "মই এইটো শুনিলোঁ: {text}। এইটো শুদ্ধ নেকি?",
+    "challenge_expired": "এই কোডৰ সময় শেষ হৈছে। অনুগ্ৰহ কৰি নতুন কোড বিচাৰক আৰু সেইটো আকৌ কওক।",
+    "challenge_mismatch": "কোৱা সংখ্যাবোৰ কোডৰ সৈতে মিলা নাই। অনুগ্ৰহ কৰি দেখুওৱা কোডটো এটা এটাকৈ আকৌ কওক।",
+    "challenge_unclear": "কোডৰ সংখ্যাবোৰ বুজি নাপালোঁ। অনুগ্ৰহ কৰি এটা এটাকৈ আকৌ কওক।",
+    "challenge_invalid": "এই কোডটো এতিয়া ব্যৱহাৰ কৰিব নোৱাৰি। অনুগ্ৰহ কৰি নতুন কোড বিচাৰক।",
+    "multiple_speakers": "অনুগ্ৰহ কৰি এবাৰত এজন মানুহে কথা কওক আৰু আকৌ ৰেকৰ্ড কৰক।",
+    "greeting": "নমস্কাৰ। মই কাৰিগৰ সাথী। মই আপোনাক কেনেকৈ সহায় কৰিব পাৰোঁ?",
+    "describe_product": "অনুগ্ৰহ কৰি আপোনাৰ হাতেৰে বনোৱা সামগ্ৰীৰ বিষয়ে কওক।",
+    "ask_photo": "অনুগ্ৰহ কৰি আপোনাৰ সামগ্ৰীৰ এখন স্পষ্ট ফটো তোলক।"
   },
   "uncertain_command_words": [],
-  "notes": "Draft Assamese translations for native-speaker review. SraVaani detects the spoken language automatically; Bengali and Assamese share a script, so script checking cannot distinguish them. DhVaani speaks Assamese text conditioned on the existing synthetic macOS Hindi reference voice; this is cross-language voice conditioning, not Hindi translation or a native Assamese voice. No user recording is used as a reference. Marwari remains deferred."
+  "notes": "Draft Assamese translations for native-speaker review. SraVaani detects the spoken language automatically; Bengali and Assamese share a script, so script checking cannot distinguish them. DhVaani speaks Assamese text conditioned on the existing synthetic macOS Hindi reference voice; this is cross-language voice conditioning, not Hindi translation or a native Assamese voice. No user recording is used as a reference. Marwari remains deferred.",
+  "reviewed_command_scope": {
+    "date": "2026-12-12",
+    "method": "User-reported fluent-speaker text review",
+    "phrases": [
+      "ফটো তোলক",
+      "আকৌ ফটো তোলক",
+      "অনুমোদন কৰক",
+      "নাকচ কৰক",
+      "মানুহৰ সৈতে কথা পাতিব বিচাৰোঁ"
+    ],
+    "audio_review_completed": false
+  }
 }

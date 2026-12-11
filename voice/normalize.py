@@ -36,8 +36,11 @@ def normalization_details(text, language):
                 normalized = pattern.sub(lambda match: canonical, normalized)
                 changes.append({"term": entry["id"], "from": alias, "to": canonical})
     for entry in glossary.get("ambiguous_hearings", []):
+        possible = entry.get("possible_term", {}).get(code)
+        known = list(_phrase_pattern(possible).finditer(normalized)) if possible else []
         for phrase in entry.get("heard", {}).get(code, []):
-            if _phrase_pattern(phrase).search(normalized):
+            hits = _phrase_pattern(phrase).finditer(normalized)
+            if any(not any(full.start() <= hit.start() and hit.end() <= full.end() for full in known) for hit in hits):
                 clarifications.append({
                     "heard": phrase,
                     "possible_term": entry.get("possible_term", {}).get(code),
