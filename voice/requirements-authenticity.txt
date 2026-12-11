@@ -1,0 +1,2 @@
+# Optional local research models. Install after requirements-local.txt.
+onnxruntime>=1.23,<2

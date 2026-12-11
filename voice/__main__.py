@@ -19,6 +19,13 @@ def main():
     talk.add_argument("text")
     talk.add_argument("--language", required=True, choices=language_codes())
     talk.add_argument("--output", type=Path, required=True)
+    process = sub.add_parser("process", help="Combined backend processing result")
+    process.add_argument("audio", type=Path)
+    process.add_argument("--language", required=True, choices=language_codes())
+    process.add_argument("--mixed", action="store_true")
+    process.add_argument("--noise-reference", type=Path)
+    process.add_argument("--challenge-file", type=Path, help="Trusted backend challenge JSON; not client-supplied context")
+    process.add_argument("--skip-authenticity", action="store_true")
     for name in ("normalize", "command"):
         item = sub.add_parser(name)
         item.add_argument("text")
@@ -34,6 +41,14 @@ def main():
             print(f"Saved WAV: {args.output.resolve()}")
         elif args.action == "normalize":
             print(normalize_text(args.text, args.language))
+        elif args.action == "process":
+            from .pipeline import process_audio
+            from .schemas import ChallengeSpec
+            challenge = ChallengeSpec(**json.loads(args.challenge_file.read_text())) if args.challenge_file else None
+            result = process_audio(args.audio, args.language, mixed_language=args.mixed,
+                                   noise_reference=args.noise_reference, challenge=challenge,
+                                   assess_authenticity=not args.skip_authenticity)
+            print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2, allow_nan=False))
         else:
             print(json.dumps(detect_command(args.text, args.language), ensure_ascii=False, indent=2))
     except (ValueError, VoiceError) as error:

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kaarigar Saathi · Voice test bench</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#16332f;background:#f1f6f3}body{max-width:1120px;margin:30px auto;padding:0 20px}h1{font-size:30px;margin-bottom:8px}h2{font-size:19px}.muted{color:#536963}section{background:white;border:1px solid #d1e0d8;border-radius:16px;padding:22px;margin:18px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}button,select,input,textarea{font:inherit}button{background:#087865;color:white;border:0;border-radius:9px;padding:11px 15px;margin:5px 5px 5px 0;cursor:pointer}button.secondary{background:#e6f0eb;color:#164d42}button:disabled{opacity:.5;cursor:wait}label{display:block;margin:12px 0}select{padding:9px}textarea{box-sizing:border-box;width:100%;padding:12px;border:1px solid #bccfc5;border-radius:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;background:#f2f6f4;padding:16px;border-radius:8px;font-size:12px}.badge{background:#fff0cb;padding:7px 12px;border-radius:8px;display:inline-block}#state{min-height:24px;font-weight:600;color:#076b59}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.card{background:#f1f6f3;border-radius:10px;padding:14px}.value{font-size:21px;font-weight:650}.digits{font-size:32px;letter-spacing:9px;font-weight:700}audio{max-width:100%;margin-top:12px}table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid #e3ece6;text-align:left;font-size:13px}small{display:block;margin:8px 0;color:#536963}details{margin-top:12px}@media(max-width:720px){.grid,.cards{grid-template-columns:1fr}}
+</style>
+<h1>Kaarigar Saathi · Voice test bench</h1>
+<p class="muted">Record → inspect audio → transcribe → check commands/challenge → review experimental evidence.</p>
+<p class="badge">Local research demo · No account login or marketplace actions</p>
+<div id="state" role="status" aria-live="polite">Ready. Choose a language, then record a test.</div>
+<small id="elapsed"></small>
+<div class="grid"><section>
+<h2>1 · Record a real test</h2>
+<label>Language <select id="language"><option value="en">English</option><option value="hi">Hindi</option><option value="as">Assamese — native review pending</option></select></label>
+<label><input id="mixed" type="checkbox"> English/Hindi mixed-language recognition</label>
+<label><input id="analysisConsent" type="checkbox"> I am this test's speaker and consent to temporary local authenticity research for this recording.</label>
+<p>Try “Take a photo”, “Do not approve”, or describe a product. Record one speaker clearly.</p>
+<button id="record">Start recording</button><button class="secondary" id="stop" disabled>Stop recording</button>
+<small id="recordInfo">Microphone access is requested only when you press Start. Maximum 20 seconds.</small>
+<audio id="inputAudio" controls hidden></audio>
+<label>Or select a WAV/FLAC recording <input type="file" id="file" accept=".wav,.flac,audio/wav,audio/flac"></label>
+<button id="run" disabled>Process recording</button>
+<p><label><input id="checkChallenge" type="checkbox"> Check the spoken challenge below</label></p>
+<button class="secondary" id="newChallenge">New demo challenge</button>
+<div class="digits" id="digits">—</div><small id="attempts">Read each digit separately. Three attempts per demo challenge; expires after 2 minutes.</small>
+</section><section>
+<h2>2 · Optional temporary speaker profile</h2>
+<p>Use three separate recordings, each 3–20 seconds. Say different sentences. The recordings stay in this page; the derived profile stays in server memory for at most 30 minutes.</p>
+<label><input id="consent" type="checkbox"> I consent to temporary local speaker-verification research using these recordings. No upload, model training or TTS voice cloning.</label>
+<button class="secondary" id="addEnrollment" disabled>Add current clip to enrollment</button><small id="clipCount">0 of 3 clips collected</small>
+<button id="enroll" disabled>Create temporary profile</button><button class="secondary" id="revoke">Remove temporary profile</button>
+<small id="profileState">No profile enrolled. Raw comparison scores will remain uncalibrated.</small>
+<h2>Optional background-noise reference</h2>
+<label>Background-only WAV/FLAC, 0.25–10 seconds <input type="file" id="noise" accept=".wav,.flac"></label>
+<small>No reference means noise reduction is skipped. A reference with detected speech is rejected.</small>
+</section></div>
+<section><h2>3 · What actually happened</h2>
+<div class="cards"><div class="card">Result<div class="value" id="statusValue">—</div></div><div class="card">Measured total<div class="value" id="timeValue">—</div></div><div class="card">Challenge<div class="value" id="challengeValue">—</div></div></div>
+<h2 id="transcript">Transcript will appear here.</h2><p id="prompt" class="muted"></p>
+<table><thead><tr><th>Assessment</th><th>State</th><th>Raw score</th></tr></thead><tbody id="assessments"></tbody></table>
+<small>Scores are experimental evidence, not probabilities or permission to proceed. Speaker changes and overlapping speakers are different problems; overlap is not assessed by this demo.</small>
+<details><summary>Backend JSON and individual stage timings</summary><pre id="json">No recording processed yet.</pre></details>
+<button class="secondary" id="download" disabled>Download this result JSON</button>
+</section>
+<section><h2>4 · Test a spoken reply</h2><textarea id="reply" rows="2">Please describe your handmade product.</textarea><button id="speak">Generate spoken reply</button><audio id="outputAudio" controls hidden></audio><small>Uses the existing synthetic reference voice. Assamese output needs native pronunciation review.</small></section>
+<section><h2>Saved local-model test evidence</h2><button class="secondary" id="smoke">Show saved model run</button><pre id="smokeResults">Synthetic fixtures and real human recordings are reported separately.</pre></section>
+<script>
+const token='__DEMO_TOKEN__', $=id=>document.getElementById(id);
+let current=null, source='user_file', noise=null, clips=[], last=null, stream=null, context=null, node=null, chunks=[], timer=null, busy=false;
+function state(text){$('state').textContent=text;}
+async function request(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Voice-Demo-Token':token},body:JSON.stringify(body)});if(!r.ok){let e=await r.json();throw Error(e.error||'The test could not finish.');}return r;}
+async function task(fn){if(busy)return;busy=true;let started=performance.now();let clock=setInterval(()=>{$('elapsed').textContent='Elapsed: '+((performance.now()-started)/1000).toFixed(0)+' s — local models are working.';},1000);document.querySelectorAll('button').forEach(b=>b.disabled=true);$('revoke').disabled=false;try{await fn();}catch(e){state(e.message);}finally{clearInterval(clock);$('elapsed').textContent='Request finished in '+((performance.now()-started)/1000).toFixed(1)+' s.';busy=false;refresh();}}
+function refresh(){if(busy){$('revoke').disabled=false;return;}document.querySelectorAll('button').forEach(b=>b.disabled=false);$('stop').disabled=!stream;$('record').disabled=!!stream;$('run').disabled=!current||!!stream;$('addEnrollment').disabled=!current||!$('consent').checked||!!stream;$('enroll').disabled=clips.length<3||!$('consent').checked||!!stream;$('download').disabled=!last;}
+async function b64(blob){let bytes=new Uint8Array(await blob.arrayBuffer()),text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(text);}
+function setAudio(blob,kind){current=blob;source=kind;$('inputAudio').src=URL.createObjectURL(blob);$('inputAudio').hidden=false;refresh();}
+function wav(chunks,rate){let size=chunks.reduce((n,x)=>n+x.length,0),buffer=new ArrayBuffer(44+size*2),v=new DataView(buffer),at=44;function str(p,s){for(let i=0;i<s.length;i++)v.setUint8(p+i,s.charCodeAt(i));}str(0,'RIFF');v.setUint32(4,36+size*2,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,size*2,true);for(let chunk of chunks)for(let x of chunk){v.setInt16(at,Math.round(Math.max(-1,Math.min(1,x))*32767),true);at+=2;}return new Blob([buffer],{type:'audio/wav'});}
+$('record').onclick=async()=>{try{stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}});context=new AudioContext();await context.resume();chunks=[];node=context.createScriptProcessor(4096,1,1);node.onaudioprocess=e=>chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));let input=context.createMediaStreamSource(stream),gain=context.createGain();gain.gain.value=0;input.connect(node);node.connect(gain);gain.connect(context.destination);state('Recording your microphone… press Stop when finished.');timer=setTimeout(stopRecording,20000);refresh();}catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;state('Microphone could not start: '+e.message);refresh();}};
+async function stopRecording(){if(!stream)return;clearTimeout(timer);let rate=context.sampleRate;node.disconnect();stream.getTracks().forEach(t=>t.stop());stream=null;await context.close();setAudio(wav(chunks,rate),'live_microphone');$('recordInfo').textContent='Captured '+(chunks.reduce((n,x)=>n+x.length,0)/rate).toFixed(2)+' seconds at '+rate+' Hz. Listen before processing.';state('Recording ready. Press Process recording.');}
+$('stop').onclick=stopRecording;
+$('file').onchange=e=>{if(e.target.files[0]){setAudio(e.target.files[0],'user_file');state('File ready. Press Process recording.');}};
+$('noise').onchange=e=>noise=e.target.files[0]||null;
+$('consent').onchange=async()=>{if(!$('consent').checked){clips=[];$('clipCount').textContent='0 of 3 clips collected';try{await request('/revoke',{});$('profileState').textContent='Consent withdrawn; temporary profile removed.';}catch(e){state(e.message);}}refresh();};
+$('addEnrollment').onclick=()=>{if(!current||!$('consent').checked)return;if(clips.length>=5){state('Use at most five enrollment clips.');return;}if(clips.includes(current)){state('Record a separate clip before adding another enrollment sample.');return;}clips.push(current);$('clipCount').textContent=clips.length+' clips collected';state('Enrollment clip added. Record a different sentence for the next clip.');refresh();};
+$('enroll').onclick=()=>task(async()=>{state('Building your temporary local research profile…');let result=await(await request('/enroll',{consent:$('consent').checked,recordings:await Promise.all(clips.map(b64))})).json();$('profileState').textContent='Profile enrolled in memory. Expires '+new Date(result.expires_at*1000).toLocaleTimeString()+'. Comparison remains uncalibrated.';clips=[];$('clipCount').textContent='Enrollment clips cleared from collection';state('Temporary profile ready. Record a new sentence for comparison.');});
+$('revoke').onclick=async()=>{try{await request('/revoke',{});clips=[];$('consent').checked=false;$('clipCount').textContent='0 of 3 clips collected';$('profileState').textContent='Temporary server profiles removed.';state('Temporary profile removed.');refresh();}catch(e){state(e.message);}};
+$('newChallenge').onclick=()=>task(async()=>{let c=await(await request('/challenge',{})).json();$('digits').textContent=c.digits.split('').join(' ');$('checkChallenge').checked=true;$('attempts').textContent='0 of 3 attempts used. Read each digit separately; expires in 2 minutes.';state('Fresh demo challenge created. Record yourself repeating the digits.');});
+$('run').onclick=()=>task(async()=>{state('Running local models… the first run includes model loading.');let data=await(await request('/process',{audio:await b64(current),language:$('language').value,mixed:$('mixed').checked,check_challenge:$('checkChallenge').checked,research_consent:$('analysisConsent').checked,noise_reference:noise?await b64(noise):null,source})).json();last=data;let r=data.result;$('statusValue').textContent=r.status;$('timeValue').textContent=(r.timings_ms.total/1000).toFixed(2)+' s';$('challengeValue').textContent=r.challenge?r.challenge.status:'not requested';$('transcript').textContent=r.transcript||'No transcript returned';$('prompt').textContent=r.retry_prompt||(r.errors||[]).map(e=>e.message).join(' ');$('json').textContent=JSON.stringify(data,null,2);$('attempts').textContent=data.demo_attempts_used+' of 3 demo attempts used.';let table=$('assessments');table.replaceChildren();for(let name of ['speaker','synthetic_voice','acoustic_replay','replay','multiple_speakers']){let a=r.authenticity[name],row=document.createElement('tr');for(let value of [name.replaceAll('_',' '),a.status,a.score===null?'—':a.score.toFixed(4)]){let cell=document.createElement('td');cell.textContent=value;row.appendChild(cell);}table.appendChild(row);}state('Test finished. These are measured local-model outputs, not an account authorization.');});
+$('speak').onclick=()=>task(async()=>{state('Generating a spoken reply locally…');let r=await request('/speak',{text:$('reply').value,language:$('language').value});$('outputAudio').src=URL.createObjectURL(await r.blob());$('outputAudio').hidden=false;state('Spoken reply ready. Press Play to listen.');});
+$('download').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(last,null,2)],{type:'application/json'}));a.download='voice-test-result.json';a.click();};
+$('smoke').onclick=()=>task(async()=>{let r=await fetch('/smoke',{headers:{'X-Voice-Demo-Token':token}});if(!r.ok)throw Error('Saved report unavailable.');$('smokeResults').textContent=JSON.stringify(await r.json(),null,2);state('Saved model evidence displayed. Read its source/scope labels.');});
+refresh();
+</script></html>

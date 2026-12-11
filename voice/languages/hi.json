@@ -91,7 +91,8 @@
     "confirm_reject": "क्या आप अभी सुनाए गए प्रस्ताव को अस्वीकार करना चाहते हैं?",
     "human_handoff": "आपने समन्वयक से बात करने का अनुरोध किया है।",
     "confirm_capture": "क्या आप फोटो लेना चाहते हैं?",
-    "confirm_retake": "क्या आप दोबारा फोटो लेना चाहते हैं?"
+    "confirm_retake": "क्या आप दोबारा फोटो लेना चाहते हैं?",
+    "confirm_transcript": "मैंने यह सुना: {text}। क्या यह सही है?"
   },
   "uncertain_command_words": [
     "मंजुर",
@@ -99,7 +100,9 @@
     "नामंजुर"
   ],
   "negated_commands": {
-    "capture": ["फोटो मतलो"]
+    "capture": [
+      "फोटो मतलो"
+    ]
   },
   "uncertain_commands": {
     "capture": [

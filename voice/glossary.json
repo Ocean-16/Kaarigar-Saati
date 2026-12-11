@@ -306,6 +306,117 @@
         "as": []
       },
       "notes": "Assamese craft term; draft wording needs native review. No guessed ASR aliases."
+    },
+    {
+      "id": "cotton",
+      "canonical": {
+        "en": "cotton",
+        "hi": "कपास",
+        "as": "কপাহ"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": [],
+        "as": []
+      },
+      "notes": "Craft vocabulary; Assamese wording remains pending native review. No guessed ASR confusions."
+    },
+    {
+      "id": "jute",
+      "canonical": {
+        "en": "jute",
+        "hi": "जूट",
+        "as": "মৰাপাট"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": [],
+        "as": []
+      },
+      "notes": "Craft vocabulary; Assamese wording remains pending native review. No guessed ASR confusions."
+    },
+    {
+      "id": "silk",
+      "canonical": {
+        "en": "silk",
+        "hi": "रेशम",
+        "as": "ৰেচম"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": [],
+        "as": []
+      },
+      "notes": "Craft vocabulary; Assamese wording remains pending native review. No guessed ASR confusions."
+    },
+    {
+      "id": "clay",
+      "canonical": {
+        "en": "clay",
+        "hi": "मिट्टी",
+        "as": "মাটি"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": [],
+        "as": []
+      },
+      "notes": "Craft vocabulary; Assamese wording remains pending native review. No guessed ASR confusions."
+    },
+    {
+      "id": "natural_dye",
+      "canonical": {
+        "en": "natural dye",
+        "hi": "प्राकृतिक रंग",
+        "as": "প্ৰাকৃতিক ৰং"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": [],
+        "as": []
+      },
+      "notes": "Craft vocabulary; Assamese wording remains pending native review. No guessed ASR confusions."
+    },
+    {
+      "id": "handspun",
+      "canonical": {
+        "en": "handspun",
+        "hi": "हाथ से काता"
+      },
+      "safe_aliases": {
+        "en": [
+          "hand spun"
+        ],
+        "hi": [],
+        "as": []
+      },
+      "notes": "Craft vocabulary; Assamese wording remains pending native review. No guessed ASR confusions."
+    },
+    {
+      "id": "tussar_silk",
+      "canonical": {
+        "en": "tussar silk",
+        "hi": "टसर रेशम"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": [],
+        "as": []
+      },
+      "notes": "Craft vocabulary; Assamese wording remains pending native review. No guessed ASR confusions."
+    },
+    {
+      "id": "cotton_yarn",
+      "canonical": {
+        "en": "cotton yarn",
+        "hi": "सूती धागा"
+      },
+      "safe_aliases": {
+        "en": [],
+        "hi": [],
+        "as": []
+      },
+      "notes": "Craft vocabulary; Assamese wording remains pending native review. No guessed ASR confusions."
     }
   ],
   "ambiguous_hearings": [

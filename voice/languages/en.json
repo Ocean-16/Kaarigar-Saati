@@ -80,7 +80,8 @@
     "confirm_reject": "Do you want to reject the proposal just read to you?",
     "human_handoff": "You asked to speak to a coordinator.",
     "confirm_capture": "Do you want to take a photo?",
-    "confirm_retake": "Do you want to take another photo?"
+    "confirm_retake": "Do you want to take another photo?",
+    "confirm_transcript": "I heard: {text}. Is that correct?"
   },
   "uncertain_command_words": [
     "approved",

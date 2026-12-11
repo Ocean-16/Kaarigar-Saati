@@ -151,7 +151,7 @@ def _unexpected_script(text, allowed_scripts):
                for char in text)
 
 
-def _transcribe_whisper(values, rate, config):
+def _whisper_result(values, rate, config):
     import numpy as np
     from scipy.signal import resample_poly
 
@@ -169,21 +169,48 @@ def _transcribe_whisper(values, rate, config):
         raise UnclearSpeechError("Speech was unclear. Please record again.")
     if any(segment.get("compression_ratio", 0) > 2.4 for segment in result.get("segments", [])):
         raise UnclearSpeechError("Recognition was repetitive or unclear. Please record again.")
-    return text
+    return {"text": text, "detected_language": result.get("language") if config["asr_language"] is None else None,
+            "provider": "whisper-" + config["asr_model"]}
 
 
-def transcribe(audio, language):
+def _transcribe_whisper(values, rate, config):
+    return _whisper_result(values, rate, config)["text"]
+
+
+def transcribe_details(audio, language, *, mixed_language=False, purpose="conversation"):
     """Transcribe a path or encoded audio bytes; never invent a confidence score."""
     pack = get_language_pack(language)
     config = pack.get("speech", {})
+    if purpose not in ("conversation", "challenge"):
+        raise ValueError("Choose conversation or challenge recognition.")
+    if purpose == "challenge":
+        config = {**config, "asr_prompt": {
+            "en": "A spoken digit sequence. Digits: zero, one, two, three, four, five, six, seven, eight, nine.",
+            "hi": "अलग-अलग बोले गए अंक: शून्य, एक, दो, तीन, चार, पाँच, छह, सात, आठ, नौ।",
+            "as": "এটা অংকৰ ক্ৰম।",
+        }.get(pack["code"])}
     provider = config.get("asr")
     if provider not in ("sravaani", "whisper"):
         raise VoiceSetupError("This language pack needs a supported speech-recognition provider.")
     import soundfile as sf
 
     values, rate = _read_audio(audio)
+    if mixed_language and pack["code"] in ("en", "hi"):
+        # Use multilingual decoding instead of forcing English-only output.
+        result = _whisper_result(values, rate, {**config, "asr_model": "small", "asr_language": None})
+        if result["detected_language"] not in ("en", "hi"):
+            raise UnclearSpeechError("The primary language was unclear. Select English or Hindi and retry.")
+        primary = transcribe_details(audio, language, mixed_language=False, purpose=purpose)
+        automatic = result
+        # Keep the selected Hindi recognizer as primary and expose the independent
+        # multilingual decode for review. Never choose a transcript using a made-up confidence.
+        result = primary if pack["code"] == "hi" else automatic
+        alternative = automatic if pack["code"] == "hi" else primary
+        from .evaluation import metric_text
+        return {**result, "alternatives": [alternative],
+                "disagreement": metric_text(result["text"]) != metric_text(alternative["text"])}
     if provider == "whisper":
-        return _transcribe_whisper(values, rate, config)
+        return _whisper_result(values, rate, config)
     with _LOCK, tempfile.TemporaryDirectory(prefix="kaarigar-asr-") as temp:
         path = Path(temp) / "input.wav"
         sf.write(path, values, rate, subtype="PCM_16")
@@ -192,12 +219,44 @@ def transcribe(audio, language):
     if config.get("fallback", {}).get("asr") == "whisper" and (
         not text or _unexpected_script(text, config.get("expected_scripts", []))
     ):
-        return _transcribe_whisper(values, rate, {**config, **config["fallback"]})
+        return _whisper_result(values, rate, {**config, **config["fallback"]})
     if not text:
         raise UnclearSpeechError("Speech was unclear. Please record again.")
     if _unexpected_script(text, config.get("expected_scripts", [])):
         raise UnclearSpeechError("Speech was recognized in an unexpected script. Please record again.")
-    return text
+    return {"text": text, "provider": "sravaani", "detected_language": None}
+
+
+def transcribe(audio, language, *, mixed_language=False):
+    """Backward-compatible text result; mixed mode is opt-in for English/Hindi."""
+    return transcribe_details(audio, language, mixed_language=mixed_language)["text"]
+
+
+def warmup_speech(languages=("en", "hi"), *, include_tts=True):
+    """Load local model code at startup, before dispatching request threads.
+
+    Preload TTS before ASR to avoid lazy vendor imports after threaded decoding.
+    No network requests or user-audio processing are performed.
+    """
+    packs = [get_language_pack(language) for language in languages]
+    loaded = set()
+    with _LOCK:
+        if include_tts:
+            _load_model("tts")
+            loaded.add("dhvaani")
+        for pack in packs:
+            config = pack["speech"]
+            if config["asr"] == "whisper":
+                _whisper_model(config["asr_model"])
+                loaded.add("whisper-" + config["asr_model"])
+            else:
+                _load_model("asr")
+                loaded.add("sravaani")
+            if config.get("fallback", {}).get("asr") == "whisper":
+                name = config["fallback"]["asr_model"]
+                _whisper_model(name)
+                loaded.add("whisper-" + name)
+    return tuple(sorted(loaded))
 
 
 def speak(text, language):
