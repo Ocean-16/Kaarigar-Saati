@@ -50,7 +50,7 @@ def run(output):
             current = time.time()
             options["challenge"] = ChallengeSpec(name, options.pop("challenge_digits"), current, current + 180)
             options["subject_id"] = "synthetic-smoke-subject"
-        result = processor.process(audio, language, **options)
+        result = processor.process(audio, language, assess_authenticity=True, **options)
         row = {"id": name, "source": "synthetic_fixture_not_human", "reference": reference,
                "cold_process_first_case": index == 0, "result": result.to_dict()}
         rows.append(row)
@@ -59,7 +59,7 @@ def run(output):
                           "total_ms": result.timings_ms["total"]}, ensure_ascii=False), flush=True)
         (output / "results.json").write_text(json.dumps({"scope": "Actual local-model inference on synthetic fixtures only; not real-speaker accuracy.", "results": rows}, ensure_ascii=False, indent=2, allow_nan=False))
         if name == "challenge-en":
-            repeated = processor.process(audio, language, **options)
+            repeated = processor.process(audio, language, assess_authenticity=True, **options)
             rows.append({"id": "exact-reuse", "source": "synthetic_fixture_not_human", "reference": reference,
                          "result": repeated.to_dict()})
     from .denoise import reduce_stationary_noise

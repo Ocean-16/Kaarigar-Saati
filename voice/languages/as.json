@@ -7,7 +7,7 @@
     "অসমীয়া",
     "অসমীয়া"
   ],
-  "review_status": "draft_needs_native_review_and_speaker_testing",
+  "review_status": "commands_reviewed_prompts_needs_native_review_and_speaker_testing",
   "speech": {
     "asr": "sravaani",
     "expected_scripts": [
@@ -88,8 +88,28 @@
     "confirm_approve": "এতিয়া শুনোৱা প্ৰস্তাৱটো আপুনি অনুমোদন কৰিব বিচাৰে নেকি?",
     "confirm_reject": "এতিয়া শুনোৱা প্ৰস্তাৱটো আপুনি নাকচ কৰিব বিচাৰে নেকি?",
     "human_handoff": "আপুনি সহায়কাৰীৰ সৈতে কথা পাতিবলৈ অনুৰোধ কৰিছে।",
-    "confirm_transcript": "মই এইটো শুনিলোঁ: {text}। এইটো শুদ্ধ নেকি?"
+    "confirm_transcript": "মই এইটো শুনিলোঁ: {text}। এইটো শুদ্ধ নেকি?",
+    "challenge_expired": "এই কোডৰ সময় শেষ হৈছে। অনুগ্ৰহ কৰি নতুন কোড বিচাৰক আৰু সেইটো আকৌ কওক।",
+    "challenge_mismatch": "কোৱা সংখ্যাবোৰ কোডৰ সৈতে মিলা নাই। অনুগ্ৰহ কৰি দেখুওৱা কোডটো এটা এটাকৈ আকৌ কওক।",
+    "challenge_unclear": "কোডৰ সংখ্যাবোৰ বুজি নাপালোঁ। অনুগ্ৰহ কৰি এটা এটাকৈ আকৌ কওক।",
+    "challenge_invalid": "এই কোডটো এতিয়া ব্যৱহাৰ কৰিব নোৱাৰি। অনুগ্ৰহ কৰি নতুন কোড বিচাৰক।",
+    "multiple_speakers": "অনুগ্ৰহ কৰি এবাৰত এজন মানুহে কথা কওক আৰু আকৌ ৰেকৰ্ড কৰক।",
+    "greeting": "নমস্কাৰ। মই কাৰিগৰ সাথী। মই আপোনাক কেনেকৈ সহায় কৰিব পাৰোঁ?",
+    "describe_product": "অনুগ্ৰহ কৰি আপোনাৰ হাতেৰে বনোৱা সামগ্ৰীৰ বিষয়ে কওক।",
+    "ask_photo": "অনুগ্ৰহ কৰি আপোনাৰ সামগ্ৰীৰ এখন স্পষ্ট ফটো তোলক।"
   },
   "uncertain_command_words": [],
-  "notes": "Draft Assamese translations for native-speaker review. SraVaani detects the spoken language automatically; Bengali and Assamese share a script, so script checking cannot distinguish them. DhVaani speaks Assamese text conditioned on the existing synthetic macOS Hindi reference voice; this is cross-language voice conditioning, not Hindi translation or a native Assamese voice. No user recording is used as a reference. Marwari remains deferred."
+  "notes": "Draft Assamese translations for native-speaker review. SraVaani detects the spoken language automatically; Bengali and Assamese share a script, so script checking cannot distinguish them. DhVaani speaks Assamese text conditioned on the existing synthetic macOS Hindi reference voice; this is cross-language voice conditioning, not Hindi translation or a native Assamese voice. No user recording is used as a reference. Marwari remains deferred.",
+  "reviewed_command_scope": {
+    "date": "2026-12-12",
+    "method": "User-reported fluent-speaker text review",
+    "phrases": [
+      "ফটো তোলক",
+      "আকৌ ফটো তোলক",
+      "অনুমোদন কৰক",
+      "নাকচ কৰক",
+      "মানুহৰ সৈতে কথা পাতিব বিচাৰোঁ"
+    ],
+    "audio_review_completed": false
+  }
 }

@@ -30,7 +30,7 @@ def checked_file(relative):
     return target
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=4)
 def onnx_session(kind):
     try:
         import onnxruntime as ort

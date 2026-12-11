@@ -33,24 +33,29 @@ def _scripts(text):
 
 class VoiceProcessor:
     def __init__(self, *, recognizer=transcribe_details, vad=None, speaker_encoder=None,
-                 synthetic_detector=None, acoustic_replay_detector=None, replay_guard=None):
+                 synthetic_detector=None, acoustic_replay_detector=None, replay_guard=None,
+                 overlap_detector=None):
         self.recognizer = recognizer
         self.vad = vad or SileroVAD()
         self.speaker_encoder = speaker_encoder or WeSpeakerEncoder()
         self.synthetic_detector = synthetic_detector or AASISTDetector()
         self.acoustic_replay_detector = acoustic_replay_detector
         self.replay_guard = replay_guard or ReplayGuard()
+        if overlap_detector is None:
+            from .authenticity.overlap import OverlapDetector
+            overlap_detector = OverlapDetector()
+        self.overlap_detector = overlap_detector
         self._lock = threading.Lock()
 
-    def process(self, audio, language, *, noise_reference=None, mixed_language=False,
+    def process(self, audio, language, *, noise_reference=None, mixed_language=False, cross_check=False,
                 challenge=None, subject_id=None, speaker_profile=None, speaker_policy=None,
                 synthetic_policy=None, acoustic_replay_policy=None, speaker_change_policy=None,
-                assess_authenticity=True, now=None):
-        options = dict(noise_reference=noise_reference, mixed_language=mixed_language,
+                assess_authenticity=False, assessment_level="research", now=None):
+        options = dict(noise_reference=noise_reference, mixed_language=mixed_language, cross_check=cross_check,
                        challenge=challenge, subject_id=subject_id, speaker_profile=speaker_profile,
                        speaker_policy=speaker_policy, synthetic_policy=synthetic_policy,
                        acoustic_replay_policy=acoustic_replay_policy, speaker_change_policy=speaker_change_policy,
-                       assess_authenticity=assess_authenticity, now=now)
+                       assess_authenticity=assess_authenticity, assessment_level=assessment_level, now=now)
         entered = perf_counter()
         with self._lock:
             queue_ms = (perf_counter() - entered) * 1000
@@ -59,10 +64,10 @@ class VoiceProcessor:
                    "total": round((perf_counter() - entered) * 1000, 3)}
         return replace(result, timings_ms=timings)
 
-    def _process(self, audio, language, *, noise_reference=None, mixed_language=False,
+    def _process(self, audio, language, *, noise_reference=None, mixed_language=False, cross_check=False,
                  challenge=None, subject_id=None, speaker_profile=None, speaker_policy=None,
                  synthetic_policy=None, acoustic_replay_policy=None, speaker_change_policy=None,
-                 assess_authenticity=True, now=None):
+                 assess_authenticity=False, assessment_level="research", now=None):
         pack = get_language_pack(language)
         result = VoiceResult("error", LanguageInfo(pack["code"], review_status=pack.get("review_status", "unreviewed")))
         started = perf_counter()
@@ -80,6 +85,8 @@ class VoiceProcessor:
             return replace(result, timings_ms=dict(timings), warnings=tuple(warnings), **changes)
 
         try:
+            if assessment_level not in ("verification", "research"):
+                raise ValueError("Choose verification or research assessment level.")
             decoded = timed("decode", lambda: decode_audio(audio))
             quality = measure_audio_quality(decoded.samples, decoded.sample_rate_hz)
             result = replace(result, quality=quality)
@@ -101,6 +108,23 @@ class VoiceProcessor:
                 warnings.append("speech_activity_unavailable; audio energy alone does not prove speech")
             features = timed("spectral_features", lambda: extract_spectral_features(raw, rate))
             result = replace(result, spectral_features=features)
+            overlap = Assessment("not_assessed", reason="verification_mode")
+            if assessment_level == "research":
+                try:
+                    details = timed("overlapping_speech", lambda: self.overlap_detector.analyze(raw, rate))
+                    overlap = Assessment(details.status, details.method, details.overlap_duration_seconds,
+                                         "overlap_duration_seconds", reason=details.reason)
+                    result = replace(result, authenticity=replace(result.authenticity, overlapping_speech=overlap),
+                                     processing={"overlap_segments": details.segments,
+                                                 "max_window_local_speakers": details.max_local_speakers})
+                    if details.status in ("possible_overlap", "possible_multiple_speakers"):
+                        return finish(status="retry", retry_prompt=get_prompt("multiple_speakers", pack["code"]))
+                except ModelUnavailable:
+                    overlap = Assessment("unavailable", reason="overlap_model_not_installed")
+                    warnings.append("overlap_analysis_unavailable")
+                except Exception as error:
+                    overlap = Assessment("unavailable", reason="model_inference_failed:" + type(error).__name__)
+                    warnings.append("overlap_analysis_unavailable")
             noise = None
             if noise_reference is not None:
                 noise_decoded = decode_audio(noise_reference)
@@ -115,8 +139,19 @@ class VoiceProcessor:
             cleaned, info = timed("noise_reduction", lambda: reduce_stationary_noise(raw, rate, noise))
             result = replace(result, noise_reduction=info,
                              processed_quality=measure_audio_quality(cleaned, rate))
-            metadata = timed("transcribe", lambda: self.recognizer(encode_audio(cleaned, rate), pack["code"],
+            # Endpoint only recognition audio. Keep internal pauses and retain
+            # original, un-denoised audio for quality/authenticity evidence.
+            start, end = 0, len(cleaned)
+            if activity and activity.segments:
+                start = max(0, int((activity.segments[0][0] - 0.15) * rate))
+                end = min(len(cleaned), int((activity.segments[-1][1] + 0.15) * rate))
+            processing = {**result.processing, "recognition_start_seconds": start / rate,
+                          "recognition_end_seconds": end / rate, "assessment_level": assessment_level,
+                          "authenticity_requested": assess_authenticity}
+            result = replace(result, processing=processing)
+            metadata = timed("transcribe", lambda: self.recognizer(encode_audio(cleaned[start:end], rate), pack["code"],
                                                                    mixed_language=mixed_language,
+                                                                   cross_check=cross_check,
                                                                    purpose="challenge" if challenge is not None else "conversation"))
             text = metadata["text"] if isinstance(metadata, dict) else metadata
             if not isinstance(text, str) or not text.strip():
@@ -126,6 +161,8 @@ class VoiceProcessor:
                                     detection_method="whisper_auto" if detected else "not_available",
                                     observed_scripts=_scripts(text))
             parse_language = detected if mixed_language and detected in ("en", "hi") else pack["code"]
+            if mixed_language and "DEVANAGARI" in language_info.observed_scripts:
+                parse_language = "hi"  # Parser routing only; not claimed language detection.
             normalized = normalization_details(text, parse_language)
             command = detect_command(text, parse_language)
             result = replace(result, transcript=text, normalized_text=normalized["normalized"],
@@ -133,21 +170,24 @@ class VoiceProcessor:
                              recognition=metadata if isinstance(metadata, dict) else None)
             if challenge is not None:
                 result = replace(result, challenge=timed("challenge", lambda: validate_challenge(text, challenge, pack["code"], now=now)))
-            authenticity = AuthenticityAssessment()
+            authenticity = AuthenticityAssessment(overlapping_speech=overlap)
             if assess_authenticity:
-                synthetic = self._score_detector(self.synthetic_detector, raw, rate, synthetic_policy,
+                synthetic = Assessment("not_requested", reason="verification_mode")
+                acoustic = Assessment("not_requested", reason="verification_mode")
+                if assessment_level == "research":
+                    synthetic = self._score_detector(self.synthetic_detector, raw, rate, synthetic_policy,
                                                   "suspected_synthetic", "candidate_bona_fide", timed, "synthetic_voice")
-                acoustic = Assessment("unavailable", reason="no_acoustic_replay_model_configured")
-                replay_detector = self.acoustic_replay_detector
-                if replay_detector is None:
-                    from .authenticity.replay_lcnn import AcousticReplayDetector
-                    replay_detector = AcousticReplayDetector()
-                if replay_detector is not None:
+                    replay_detector = self.acoustic_replay_detector
+                    if replay_detector is None:
+                        from .authenticity.replay_lcnn import AcousticReplayDetector
+                        replay_detector = AcousticReplayDetector()
                     acoustic = self._score_detector(replay_detector, raw, rate, acoustic_replay_policy,
                                                      "suspected_acoustic_replay", "candidate_live", timed, "acoustic_replay")
                 speaker = Assessment("not_requested")
                 if speaker_profile is not None:
                     try:
+                        if activity is None or activity.speech_duration_seconds is None or activity.speech_duration_seconds < 1.5:
+                            raise ValueError("insufficient_detected_speech_for_speaker_comparison")
                         speaker = timed("speaker", lambda: verify_speaker(raw, rate, speaker_profile,
                                         subject_id=subject_id, encoder=self.speaker_encoder, policy=speaker_policy, now=now))
                     except (ModelUnavailable, ValueError) as error:
@@ -157,18 +197,27 @@ class VoiceProcessor:
                 replay = Assessment("not_requested")
                 if challenge is not None and subject_id:
                     replay = self.replay_guard.check(raw, rate, subject_id=subject_id)
-                multiple = self._speaker_changes(raw, rate, activity, speaker_change_policy, timed)
-                authenticity = AuthenticityAssessment(speaker, synthetic, replay, multiple, acoustic)
+                multiple = self._speaker_changes(raw, rate, activity, speaker_change_policy, timed) if assessment_level == "research" else Assessment("not_assessed", reason="verification_mode")
+                authenticity = AuthenticityAssessment(speaker, synthetic, replay, multiple, acoustic,
+                                                      overlapping_speech=overlap)
             result = replace(result, authenticity=authenticity)
-            needs_retry = bool(result.challenge and result.challenge.status != "matched")
-            needs_retry |= authenticity.multiple_speakers.status == "possible_multiple_speakers"
-            if needs_retry:
-                prompt = command.get("prompt") if command["needs_confirmation"] else get_prompt("unclear_speech", pack["code"])
-                return finish(status="retry", retry_prompt=prompt)
+            if result.challenge and result.challenge.status != "matched":
+                prompt = get_prompt("challenge_" + result.challenge.status, pack["code"])
+                return finish(status="retry", retry_prompt=prompt or get_prompt("challenge_unclear", pack["code"]))
+            if authenticity.multiple_speakers.status == "possible_multiple_speakers":
+                return finish(status="retry", retry_prompt=get_prompt("multiple_speakers", pack["code"]))
             if command["needs_confirmation"]:
                 return finish(status="needs_confirmation", retry_prompt=command.get("prompt"))
-            if isinstance(metadata, dict) and metadata.get("disagreement"):
-                warnings.append("mixed_language_recognizers_disagree; review transcript and any prices")
+            if challenge is None and normalized.get("clarifications"):
+                clarification = normalized["clarifications"][0]
+                prompt = clarification.get("prompt")
+                if not prompt:
+                    template = get_prompt("confirm_transcript", pack["code"])
+                    prompt = template.format(text=text) if template else None
+                return finish(status="needs_confirmation", retry_prompt=prompt)
+            if isinstance(metadata, dict) and (metadata.get("disagreement") or metadata.get("requires_readback")):
+                warnings.append("mixed_language_recognizers_disagree; review transcript and any prices" if metadata.get("disagreement")
+                                else "single_pass_mixed_language; confirm transcript and any prices")
                 template = get_prompt("confirm_transcript", pack["code"])
                 return finish(status="needs_confirmation", retry_prompt=template.format(text=text) if template else None)
             return finish(status="ok")

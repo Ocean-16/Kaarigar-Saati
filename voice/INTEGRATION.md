@@ -42,8 +42,9 @@ The four existing functions remain available: `transcribe`, `speak`,
 - `language`: `en`, `hi`, `as`. Marwari remains deferred/experimental.
 - Optional `noise_reference`: background-only WAV/FLAC, 0.25–10 seconds. It is
   resampled to match the recording. Detected speech in the reference is rejected.
-- Optional `mixed_language=True`: English/Hindi research mode. Uses two local
-  decodes and preserves disagreements for confirmation. It costs extra latency.
+- Optional `mixed_language=True`: English/Hindi mode. The fast path uses one
+  decode and explicitly requests read-back confirmation; set `cross_check=True`
+  for two independent local decodes when a slower research check is wanted.
 - Optional trusted `ChallengeSpec`: ID, 4–8 ASCII digits, issue and expiry epoch
   seconds. Construct it from the backend, never from a mobile request's expected
   digits. The voice module does not generate a production challenge or count
@@ -98,7 +99,7 @@ Inference uses only local files. ONNX telemetry is disabled by the adapter.
 | Synthetic voice research | Official AASIST ASVspoof 2019 logical-access checkpoint. Raw bona-fide logit; short inputs repeat to the official 64,600-sample window. |
 | Acoustic replay research | Official ASVspoof 2021 PA LFCC-LCNN checkpoint. Inference-only BSD adaptation modernizes complex STFT output. Raw logit, not a live-person guarantee. |
 | Exact reuse | Bounded per-subject PCM fingerprint cache with a five-minute default lifetime. Detects exact canonical audio reuse, not edited/re-recorded replay. |
-| Multiple-speaker research | Compares speech-window embeddings. Scores remain uncalibrated by default. This is not diarization or simultaneous-speaker/overlap detection. |
+| Multiple-speaker research | Compares speech-window embeddings. Scores remain uncalibrated by default. The optional pinned pyannote segmentation model also flags probable simultaneous overlap; neither result is diarization or an identity verdict. |
 
 No universal acceptance thresholds are installed. Scores default to
 `uncalibrated`. A `ThresholdPolicy` requires a calibration record ID, but that
@@ -173,7 +174,9 @@ Open the URL printed by `python -m voice.demo`. It binds only to 127.0.0.1, reje
 foreign origins and requires a per-run token for requests. Microphone access is
 requested by the browser after the user presses Start. Recordings are capped at
 20 seconds. Raw recordings and profiles are not automatically saved.
-The page also requires an explicit per-test consent checkbox before requesting
+The page defaults to a fast verification assessment. The slower research
+assessment and independent mixed-language cross-check are opt-in controls. It
+also requires an explicit per-test consent checkbox before requesting
 authenticity research, and a separate consent checkbox for enrollment.
 
 You can inspect original audio, transcriptions, actual model scores, full JSON,

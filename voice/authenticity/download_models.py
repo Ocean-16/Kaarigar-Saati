@@ -13,10 +13,14 @@ SPEAKER_REVISION = "f0c48c298fd835726c27956a5d617bad7115627e"
 VAD_REVISION = "446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4"
 AASIST_REVISION = "a04c9863f63d44471dde8a6abcb3b082b07cd1d1"
 REPLAY_REVISION = "9b33f5eca887bd3bf629e3fb79428cd9bb7ac972"
+OVERLAP_REVISION = "733a93b6473d019a773298e08cefa686894b1854"
 REPLAY_URL = "https://www.asvspoof.org/asvspoof2021/pre_trained_PA_LFCC-LCNN.zip"
 REPLAY_ARCHIVE_SHA256 = "fd8b43eff8d9c8e65dd7d1d71fef5d5f0e4767e4eef8d499f241d8b79551eebb"
 
 FILES = {
+    "overlap/model.onnx": f"https://huggingface.co/onnx-community/pyannote-segmentation-3.0/resolve/{OVERLAP_REVISION}/onnx/model.onnx",
+    "overlap/README.md": f"https://huggingface.co/onnx-community/pyannote-segmentation-3.0/resolve/{OVERLAP_REVISION}/README.md",
+    "overlap/config.json": f"https://huggingface.co/onnx-community/pyannote-segmentation-3.0/resolve/{OVERLAP_REVISION}/config.json",
     "speaker/model.onnx": f"https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM/resolve/{SPEAKER_REVISION}/voxceleb_resnet34_LM.onnx",
     "speaker/README.md": f"https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM/resolve/{SPEAKER_REVISION}/README.md",
     "vad/model.onnx": f"https://raw.githubusercontent.com/snakers4/silero-vad/{VAD_REVISION}/src/silero_vad/data/silero_vad_16k_op15.onnx",
@@ -32,7 +36,7 @@ FILES = {
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=("all", "speaker", "vad", "synthetic", "replay"), default="all")
+    parser.add_argument("--model", choices=("all", "speaker", "vad", "synthetic", "replay", "overlap"), default="all")
     args = parser.parse_args()
     root = _models_dir() / "authenticity"
     manifest_file = root / "manifest.json"

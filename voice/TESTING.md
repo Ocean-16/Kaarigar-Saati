@@ -1,7 +1,9 @@
 # Voice testing evidence
 
 The automated suite was run after extending the original voice module. It
-passed 114 tests, including local HTTP and host-origin protection tests.
+passed 139 tests, including local HTTP, host-origin protection, service
+queueing, transport compaction, response caching, mixed-language modes and
+overlap analysis tests.
 Run the command again for the current count:
 
 ```sh
@@ -30,17 +32,18 @@ Git under `voice/output/`.
 | Reused challenge audio | `exact_audio_reuse` reported |
 | Assamese polite capture | `অনুগ্ৰহ কৰি ফটো তোলক` → capture |
 | Silence | Retry, no transcript |
-| Mixed Hindi/English | The selected Hindi recognizer and multilingual decoder disagreed; alternatives preserved and confirmation requested |
+| Mixed Hindi/English | Fast mode preserved a read-back confirmation; optional independent cross-check preserves decoder disagreements |
 | Added stationary noise | Transcript returned; a supplied noise reference was applied |
 
 For the added-noise fixture, cleaned error power relative to the known synthetic
 clean signal was about 0.562 times input error power. This is one synthetic noise
 condition, not a claim of improved real-world transcription accuracy.
 
-Measured sample processing times were roughly 1–5 seconds for the ordinary
-fixture cases on this Mac. The two-recognizer mixed-language cold rerun took
-about 13 seconds. These include different cold/warm states; they are not an
-Android or production latency benchmark. Per-stage measured times are in JSON.
+Measured sample processing times were roughly 0.4–3.8 seconds for ordinary
+fixture cases on this Mac after startup. The optional two-recognizer mixed-
+language cross-check is slower than the fast one-decode path. These include
+different cold/warm states; they are not an Android or production latency
+benchmark. Per-stage measured times are in JSON.
 
 The real speaker encoder also completed an in-memory enrollment/verification
 smoke run using three generated Hindi clips. The same synthetic reference voice
@@ -73,5 +76,6 @@ Browser/HTTP integration also checked a real local transcription and an English
 spoken reply. The reply round trip and cold/warm request timings are saved in
 `voice/output/model-smoke/http-validation.json`. A cold threaded TTS-load issue
 was found during browser testing; the demo now preloads speech models at startup
-before dispatching request threads. The integration example documents the same
-startup step. These checks still use synthetic input, not fresh human speech.
+before dispatching request threads and can pre-cache fixed prompts. The
+integration example documents the same startup step. These checks still use
+synthetic input, not fresh human speech.

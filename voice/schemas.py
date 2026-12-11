@@ -94,6 +94,7 @@ class AuthenticityAssessment:
     multiple_speakers: Assessment = field(default_factory=lambda: Assessment("not_assessed", reason="not_processed"))
     acoustic_replay: Assessment = field(default_factory=lambda: Assessment("not_requested"))
     supplementary_only: bool = True
+    overlapping_speech: Assessment = field(default_factory=lambda: Assessment("not_assessed", reason="not_processed"))
 
 
 @dataclass(frozen=True)
@@ -106,7 +107,7 @@ class VoiceIssue:
 class VoiceResult:
     status: str
     language: LanguageInfo
-    schema_version: str = "1.0"
+    schema_version: str = "1.1"
     transcript: str | None = None
     normalized_text: str | None = None
     quality: AudioQuality | None = None
@@ -123,6 +124,7 @@ class VoiceResult:
     warnings: tuple[str, ...] = ()
     errors: tuple[VoiceIssue, ...] = ()
     timings_ms: dict[str, float] = field(default_factory=dict)
+    processing: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self):
         """JSON-safe metadata; never includes raw audio or speaker embeddings."""

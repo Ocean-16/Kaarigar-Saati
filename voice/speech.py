@@ -162,7 +162,8 @@ def _whisper_result(values, rate, config):
         result = _whisper_model(config["asr_model"]).transcribe(
             values.astype(np.float32), language=config["asr_language"], task="transcribe",
             fp16=False, temperature=0, condition_on_previous_text=False,
-            beam_size=5, initial_prompt=config.get("asr_prompt"), verbose=None,
+            beam_size=config.get("beam_size", 1 if config.get("asr_language") == "en" else 5),
+            initial_prompt=config.get("asr_prompt"), verbose=None,
         )
     text = result.get("text", "").strip()
     if not text:
@@ -177,7 +178,7 @@ def _transcribe_whisper(values, rate, config):
     return _whisper_result(values, rate, config)["text"]
 
 
-def transcribe_details(audio, language, *, mixed_language=False, purpose="conversation"):
+def transcribe_details(audio, language, *, mixed_language=False, cross_check=False, purpose="conversation"):
     """Transcribe a path or encoded audio bytes; never invent a confidence score."""
     pack = get_language_pack(language)
     config = pack.get("speech", {})
@@ -192,10 +193,15 @@ def transcribe_details(audio, language, *, mixed_language=False, purpose="conver
     provider = config.get("asr")
     if provider not in ("sravaani", "whisper"):
         raise VoiceSetupError("This language pack needs a supported speech-recognition provider.")
-    import soundfile as sf
-
     values, rate = _read_audio(audio)
     if mixed_language and pack["code"] in ("en", "hi"):
+        if not cross_check:
+            # SraVaani is multilingual. One pass is suitable for interactive
+            # English/Hindi speech; readback keeps prices/details reviewable.
+            primary = transcribe_details(audio, "hi", purpose=purpose)
+            return {**primary, "recognition_mode": "single_pass_mixed",
+                    "cross_check_performed": False, "requires_readback": True,
+                    "alternatives": [], "disagreement": None}
         # Use multilingual decoding instead of forcing English-only output.
         result = _whisper_result(values, rate, {**config, "asr_model": "small", "asr_language": None})
         if result["detected_language"] not in ("en", "hi"):
@@ -207,14 +213,17 @@ def transcribe_details(audio, language, *, mixed_language=False, purpose="conver
         result = primary if pack["code"] == "hi" else automatic
         alternative = automatic if pack["code"] == "hi" else primary
         from .evaluation import metric_text
-        return {**result, "alternatives": [alternative],
+        return {**result, "cross_check_performed": True, "alternatives": [alternative],
                 "disagreement": metric_text(result["text"]) != metric_text(alternative["text"])}
     if provider == "whisper":
         return _whisper_result(values, rate, config)
-    with _LOCK, tempfile.TemporaryDirectory(prefix="kaarigar-asr-") as temp:
-        path = Path(temp) / "input.wav"
-        sf.write(path, values, rate, subtype="PCM_16")
-        results = _load_model("asr").transcribe(str(path), batch_size=1)
+    from .audio import resample_audio
+    import torch
+    with _LOCK, torch.inference_mode():
+        model = _load_model("asr")
+        # The pinned SraVaani API accepts arrays at its configured sample rate.
+        # Avoid a temporary WAV plus a second decode/resample on each request.
+        results = model.transcribe([resample_audio(values, rate, 16000)], batch_size=1)
     text = results[0].strip() if results else ""
     if config.get("fallback", {}).get("asr") == "whisper" and (
         not text or _unexpected_script(text, config.get("expected_scripts", []))
@@ -227,12 +236,12 @@ def transcribe_details(audio, language, *, mixed_language=False, purpose="conver
     return {"text": text, "provider": "sravaani", "detected_language": None}
 
 
-def transcribe(audio, language, *, mixed_language=False):
+def transcribe(audio, language, *, mixed_language=False, cross_check=False):
     """Backward-compatible text result; mixed mode is opt-in for English/Hindi."""
-    return transcribe_details(audio, language, mixed_language=mixed_language)["text"]
+    return transcribe_details(audio, language, mixed_language=mixed_language, cross_check=cross_check)["text"]
 
 
-def warmup_speech(languages=("en", "hi"), *, include_tts=True):
+def warmup_speech(languages=("en", "hi"), *, include_tts=True, prime=False):
     """Load local model code at startup, before dispatching request threads.
 
     Preload TTS before ASR to avoid lazy vendor imports after threaded decoding.
@@ -256,19 +265,47 @@ def warmup_speech(languages=("en", "hi"), *, include_tts=True):
                 name = config["fallback"]["asr_model"]
                 _whisper_model(name)
                 loaded.add("whisper-" + name)
+        if prime:
+            # Exercise lazy encoder/decoder paths on existing synthetic fixtures
+            # before the first user request. Never generate a user profile here.
+            primed = set()
+            for pack in packs:
+                config = pack["speech"]
+                provider = config["asr"]
+                key = provider + config.get("asr_model", "")
+                if key in primed:
+                    continue
+                reference = _models_dir() / "references" / ("en.wav" if provider == "whisper" else "hi.wav")
+                if reference.is_file():
+                    values, rate = _read_audio(reference)
+                    if provider == "whisper":
+                        _whisper_result(values, rate, config)
+                    else:
+                        from .audio import resample_audio
+                        import torch
+                        with torch.inference_mode():
+                            _load_model("asr").transcribe([resample_audio(values, rate)], batch_size=1)
+                    primed.add(key)
     return tuple(sorted(loaded))
 
 
-def speak(text, language):
+def speak(text, language, *, quality="balanced", provider=None):
     """Generate local WAV bytes using a reference in .models/references/."""
     pack = get_language_pack(language)
     code = pack["code"]
-    if pack.get("speech", {}).get("tts") != "dhvaani":
+    if quality not in ("balanced", "fast"):
+        raise ValueError("Choose balanced or fast speech generation.")
+    steps = 16 if quality == "balanced" else 8
+    selected_provider = provider or pack.get("speech", {}).get("tts")
+    if selected_provider not in ("dhvaani", "mms"):
         raise VoiceSetupError("This language pack needs a supported speech-generation provider.")
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Text must not be empty.")
     if len(text) > 500:
         raise ValueError("Keep each spoken reply below 500 characters.")
+    if selected_provider == "mms":
+        from .mms import synthesize_mms
+        return synthesize_mms(text.strip(), code)
     root = _models_dir()
     reference_code = language_code(pack["speech"].get("tts_reference", code))
     reference = root / "references" / f"{reference_code}.wav"
@@ -278,6 +315,11 @@ def speak(text, language):
     prompt = transcript.read_text(encoding="utf-8").strip()
     if not prompt:
         raise VoiceSetupError("The reference recording needs its exact transcript.")
+    from .response_cache import read_cached, static_prompt_path, write_cached
+    cache_path = static_prompt_path(root, text.strip(), pack, reference, transcript, num_steps=steps)
+    cached = read_cached(cache_path)
+    if cached is not None:
+        return cached
     values, rate = _read_audio(reference)
     if not 1 <= len(values) / rate <= 12:
         raise VoiceSetupError("Use a clean reference recording between 1 and 12 seconds.")
@@ -287,6 +329,22 @@ def speak(text, language):
         target = Path(temp) / "reply.wav"
         _load_model("tts").synthesize(
             text=text.strip(), prompt_wav=str(reference), prompt_text=prompt,
-            out_path=str(target), num_step=16,
+            out_path=str(target), num_step=steps,
         )
-        return target.read_bytes()
+        output = target.read_bytes()
+        write_cached(cache_path, output)
+        return output
+
+
+def warmup_responses(languages=("en", "hi", "as"),
+                     prompts=("greeting", "describe_product", "unclear_speech", "multiple_speakers")):
+    """Prepare fixed prompts once at deployment; cache contains no user speech."""
+    completed = []
+    for language in languages:
+        pack = get_language_pack(language)
+        for name in prompts:
+            text = pack.get("prompts", {}).get(name)
+            if text and "{" not in text:
+                speak(text, language)
+                completed.append((pack["code"], name))
+    return tuple(completed)

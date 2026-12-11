@@ -138,14 +138,17 @@ class DemoHandler(BaseHTTPRequestHandler):
                         self.server.profile_id = None
                 result = self.server.processor.process(
                     audio, body.get("language", "en"), mixed_language=bool(body.get("mixed")),
+                    cross_check=body.get("cross_check") is True,
                     noise_reference=self._audio(body["noise_reference"]) if body.get("noise_reference") else None,
                     challenge=challenge, subject_id=self.server.subject_id, speaker_profile=profile,
                     assess_authenticity=body.get("research_consent") is True,
+                    assessment_level=body.get("assessment_level", "verification"),
                 )
                 if profile and self.server.profile_id != profile.profile_id:
                     result = replace(result, authenticity=replace(result.authenticity,
                                      speaker=Assessment("unavailable", reason="consent_revoked_during_request")))
                 self._send(200, {"result": result.to_dict(), "demo_attempts_used": self.server.attempts,
+                                  "profile_available": self.server.profile_id is not None,
                                   "source": body.get("source", "user_supplied"),
                                   "account_authorization": "not_performed"})
             elif self.path == "/enroll":
@@ -166,7 +169,7 @@ class DemoHandler(BaseHTTPRequestHandler):
                                   "expires_at": profile.expires_at, "storage": "memory only",
                                   "warning": "Not proof of identity. No calibrated acceptance threshold configured."})
             elif self.path == "/speak":
-                data = speak(body.get("text", ""), body.get("language", "en"))
+                data = speak(body.get("text", ""), body.get("language", "en"), quality=body.get("quality", "balanced"))
                 self._send(200, data, "audio/wav")
             else:
                 self._send(404, {"error": "Not found."})
@@ -188,12 +191,26 @@ def main():
     parser.add_argument("--port", type=int, default=8767)
     parser.add_argument("--smoke-file", type=Path)
     parser.add_argument("--no-preload", action="store_true", help="Skip normal startup model preloading")
+    parser.add_argument("--precache-prompts", action="store_true", help="Render fixed language-pack prompts once for fast replies")
     args = parser.parse_args()
     if not args.no_preload:
         from .speech import warmup_speech
         print("Loading local speech models before starting request threads…", flush=True)
-        print("Ready models: " + ", ".join(warmup_speech()), flush=True)
+        print("Ready models: " + ", ".join(warmup_speech(prime=True)), flush=True)
+    if args.precache_prompts:
+        from .speech import warmup_responses
+        print("Preparing fixed spoken prompts for fast playback…", flush=True)
+        for language in ("en", "hi", "as"):
+            completed = warmup_responses((language,))
+            print(f"Cached {len(completed)} fixed {language} prompts", flush=True)
     server = DemoServer(("127.0.0.1", args.port), smoke_file=args.smoke_file)
+    if not args.no_preload:
+        from .speech import _models_dir
+        for language in ("en", "hi"):
+            reference = _models_dir() / "references" / f"{language}.wav"
+            if reference.is_file():
+                server.processor.process(reference, language)
+        print("Interactive recognition paths primed.", flush=True)
     print(f"Voice test bench: http://127.0.0.1:{server.server_port}", flush=True)
     print("Local research only. Temporary profiles disappear on exit or revocation.", flush=True)
     try:

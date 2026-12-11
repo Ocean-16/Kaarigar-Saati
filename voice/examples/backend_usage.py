@@ -1,31 +1,37 @@
-"""Integration example: called after the real backend has authenticated a session."""
-import asyncio
+"""Integration example: backend session and consent are validated before upload handling."""
 from dataclasses import dataclass
 
-from voice.pipeline import VoiceProcessor
+from voice.service import VoiceService
 from voice.schemas import ChallengeSpec
-from voice.speech import warmup_speech
+from voice.authenticity.speaker import SpeakerProfile
 
-# The app startup hook should call warmup_speech() before serving requests.
-# It is explicit rather than run at import so tests do not load neural models.
-processor = VoiceProcessor()
+service = VoiceService(max_pending=3)
+# Startup hook: service.startup() loads/primes models before serving requests.
+# Optional startup cache: voice.speech.warmup_responses().
+# Shutdown hook: service.close() (use a worker thread in an async framework).
 
 
 @dataclass(frozen=True)
 class TrustedSession:
-    # Construct from backend session storage, never from the mobile request body.
+    # Build from trusted backend storage, never directly from the mobile body.
     subject_id: str
     language: str
     challenge: ChallengeSpec | None = None
+    voice_research_consent: bool = False
+    profile: SpeakerProfile | None = None
 
 
 async def analyze_upload(audio_bytes: bytes, session: TrustedSession):
     if not session.subject_id:
         raise ValueError("An authenticated backend session is required.")
-    result = await asyncio.to_thread(
-        processor.process, audio_bytes, session.language,
-        subject_id=session.subject_id, challenge=session.challenge,
+    result = await service.process(
+        audio_bytes, session.language, subject_id=session.subject_id,
+        challenge=session.challenge,
+        speaker_profile=session.profile if session.voice_research_consent else None,
+        assess_authenticity=session.voice_research_consent,
+        assessment_level="verification", timeout_seconds=30,
     )
-    # The backend decides attempts/authorization and binds command confirmations.
-    # Return metadata to the app; never infer account authentication from status='ok'.
+    # Backend binds confirmations, counts attempts and makes authorization decisions.
+    # VoiceBusyError: return 429 + Retry-After. VoiceTimeoutError: return retry guidance.
+    # Never treat status='ok' or a challenge match as secure account authentication.
     return result.to_dict()

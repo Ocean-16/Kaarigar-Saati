@@ -13,3 +13,4 @@ pydub==0.25.1
 audioop-lts>=0.2,<1; python_version >= "3.13"
 tensorboard>=2.18,<3
 openai-whisper==20250625
+filelock>=3.16,<4
