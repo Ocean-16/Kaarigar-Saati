@@ -1,6 +1,6 @@
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import ContextManager, Optional, Protocol
 
 
 @dataclass
@@ -57,3 +57,9 @@ class AgentResponse:
     action: Optional[str] = None
     data: dict = field(default_factory=dict)
     requires_permission: bool = False
+
+
+class AgentStorage(Protocol):
+    """Person 2 adapter boundary. Serialize edits per authenticated session."""
+
+    def edit(self, session_id: str) -> ContextManager[AgentState]: ...

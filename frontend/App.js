@@ -28,6 +28,7 @@ function Journey() {
   const [lang, setLang] = useState('en');
   const [uri, setUri] = useState('');
   const [imageId, setImageId] = useState('');
+  const [analysis, setAnalysis] = useState(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [product, setProduct] = useState('');
@@ -75,6 +76,7 @@ function Journey() {
     if (!camera.current || !cameraReady) return;
     const photo = await camera.current.takePictureAsync({ quality: 0.55 });
     setUri(photo.uri);
+    setAnalysis(null);
     setImageId('');
     go('photo');
   }
@@ -162,7 +164,7 @@ function Journey() {
       {messages.map((m,i)=><Text key={i} style={styles.body}>{m}</Text>)}
       {messages.length>0 && button(t('Hear latest reply','చివరి జవాబు వినండి'),'volume-high-outline',()=>readAloud(messages[messages.length-1],replyLanguage))}
       {field(t('Your question','మీ ప్రశ్న'), question, setQuestion,'question')}
-      {button(t('Ask demo assistant','డెమో సహాయకుడిని అడగండి'),'chatbubble-outline',async()=>{
+      {button(t('Ask Saathi','డెమో సహాయకుడిని అడగండి'),'chatbubble-outline',async()=>{
         const result=await api('/conversation',{market,message:question,language:lang});
         setReplyLanguage(lang);setMessages([...messages,question,result.reply]);setQuestion('');
       },true,!question.trim())}
@@ -187,6 +189,22 @@ function Journey() {
         {button(t('Use this photo','ఈ ఫోటో వాడండి'),'checkmark-circle-outline',async()=>{const result=await uploadPhoto(uri);setImageId(result.image_id);go('details');},true)}
         {button(t('Retake','మళ్లీ తీయి'),'camera-reverse-outline',openCamera)}</>}
       {step==='details' && <>
+          {button(t('Check my product photo','ఫోటోను పరిశీలించు'),'scan-outline',async()=>{
+            setAnalysis(await api('/images/'+imageId+'/analysis',{}));
+          },false,!imageId)}
+          {!!analysis && <>
+            <Text style={styles.label}>{t('Photo guidance: review before using','ఫోటో సూచనలు')}</Text>
+            <Text style={styles.body}>{analysis.suggestions?.join('\n') || (analysis.success ? 'Review the suggested details below.' : 'Analysis unavailable. Enter your details manually.')}</Text>
+            {!!analysis.product_data && <>
+              <Text style={styles.body}>{[analysis.product_data.name,analysis.product_data.description].filter(Boolean).join('\n')}</Text>
+              {button(t('Use suggested name and description','సూచించిన వివరాలను ఉపయోగించు'),'create-outline',()=>{
+                if(analysis.product_data.name)setTitle(analysis.product_data.name.slice(0,150));
+                if(analysis.product_data.description)setDescription(analysis.product_data.description.slice(0,1500));
+              })}
+            </>}
+            {analysis.questions_for_artisan?.map((q,i)=><Text key={i} style={styles.body}>{q}</Text>)}
+          </>}
+
         {field(t('Product name','ఉత్పత్తి పేరు'),title,setTitle,'title')}
         {field(t('Product details','ఉత్పత్తి వివరాలు'),description,setDescription,'description')}
         {button(t('Load sample listing','నమూనా లిస్టింగ్ వాడండి'),'document-text-outline',()=>{setTitle(t('Sample cotton scarf','నమూనా నూలు కండువా'));setDescription(t('Sample description: a cotton scarf with a striped border.','నమూనా వివరణ: చారల అంచు ఉన్న నూలు కండువా.'));},false,!!(title||description))}

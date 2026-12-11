@@ -3,6 +3,7 @@ import json
 import math
 import os
 import urllib.request
+from agent.local_http import model_urlopen
 
 
 OLLAMA_URL = os.getenv(
@@ -39,7 +40,7 @@ class EmbeddingEngine:
             method="POST"
         )
 
-        with urllib.request.urlopen(
+        with model_urlopen(
             request, timeout=120
         ) as response:
 

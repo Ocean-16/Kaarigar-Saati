@@ -111,11 +111,31 @@ def submit(data: Submission, owner=Depends(session)):
 
 @app.post("/conversation")
 def chat(data: Message, owner=Depends(session)):
-    # Adapter for the team's process_message(message, state).
-    reply = (f"{data.market} కోసం ఫోటో తీసి, పేరు, వివరాలు తనిఖీ చేసి ఆమోదించండి."
-             if data.language == "te" else f"For {data.market}, take a photo, review the product name and details, then approve your listing.")
-    save_conversation(owner, {"artisan": data.message, "assistant": reply})
-    return {"reply": reply, "mock": True}
+    from .assistant import answer
+    result = answer(owner, data.message, data.market, data.language)
+    save_conversation(owner, {"artisan": data.message, "assistant": result["reply"]})
+    return result
+
+
+@app.post("/images/{image_id}/analysis")
+def analyse_photo(image_id: str, owner=Depends(session)):
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from intelligence.product_analyser import analyse_product
+
+    with db() as c:
+        row = c.execute("SELECT jpeg FROM images WHERE id=? AND session=?", (image_id, owner)).fetchone()
+    if not row:
+        raise HTTPException(404, "Photo unavailable")
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "product.jpg"
+        path.write_bytes(row["jpeg"])
+        result = analyse_product(path)
+    result.pop("error", None)
+    if result.get("product_data"):
+        result["product_data"].pop("image_path", None)
+    return result
+
 
 
 @app.post("/assistance")

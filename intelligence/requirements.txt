@@ -1,4 +1,5 @@
 opencv-python==5.1.0.95
 pillow==13.0.0
 numpy==2.5.5
-requests==2.34.2tavily-python==0.8.5
+requests==2.34.2
+tavily-python==0.8.5

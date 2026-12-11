@@ -1,0 +1,1 @@
+{"messages": [{"role": "system", "content": "Return a JSON result."}, {"role": "user", "content": "Count: six bowls."}, {"role": "assistant", "content": "{\"result\": \"6\"}"}]}

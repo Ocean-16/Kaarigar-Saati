@@ -64,6 +64,14 @@ class HybridRanker:
             set(self.tokenize(query))
         )
 
+        # Avoid candidates qualifying on conversational filler alone. Preserve
+        # negation, condition words, amounts and non-English terms.
+        filler = {"a", "an", "the", "i", "me", "my", "you", "your", "we", "our",
+                  "is", "are", "am", "be", "of", "to", "in", "on", "and", "or",
+                  "do", "does", "did", "can", "could", "what", "which", "how", "please"}
+        meaningful = [term for term in query_terms if term not in filler]
+        if meaningful:
+            query_terms = meaningful
         tokenized = [
             self.tokenize(document)
             for document in documents
@@ -154,6 +162,11 @@ class HybridRanker:
             ]
         )
 
+        def tie_breaker(index):
+            item = candidates[index]
+            authority = {"reviewed": 3, "policy": 3, "program_documentation": 2, "announcement": 1}
+            return (item.get("fresh", False), authority.get(item.get("authority"), 0))
+
         semantic_order = sorted(
             [
                 index
@@ -163,8 +176,7 @@ class HybridRanker:
                 and item["similarity"]
                 >= self.min_similarity
             ],
-            key=lambda index:
-                candidates[index]["similarity"],
+            key=lambda index: (candidates[index]["similarity"], *tie_breaker(index)),
             reverse=True
         )
 
@@ -175,7 +187,7 @@ class HybridRanker:
                 in enumerate(lexical)
                 if score > 0
             ],
-            key=lambda index: lexical[index],
+            key=lambda index: (lexical[index], *tie_breaker(index)),
             reverse=True
         )
 

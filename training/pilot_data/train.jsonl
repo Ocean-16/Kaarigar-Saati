@@ -1,0 +1,4 @@
+{"messages": [{"role": "system", "content": "Extract price. JSON result price=N."}, {"role": "user", "content": "A bowl costs ₹250."}, {"role": "assistant", "content": "{\"result\": \"price=250\"}"}]}
+{"messages": [{"role": "system", "content": "Extract quantity. JSON result quantity=N."}, {"role": "user", "content": "मेरे पास चार कटोरे हैं।"}, {"role": "assistant", "content": "{\"result\": \"quantity=4\"}"}]}
+{"messages": [{"role": "system", "content": "Select a tool. JSON result."}, {"role": "user", "content": "Take a photo."}, {"role": "assistant", "content": "{\"result\": \"capture_image\"}"}]}
+{"messages": [{"role": "system", "content": "Use evidence. JSON result."}, {"role": "user", "content": "Evidence: 12 stalls. How many?"}, {"role": "assistant", "content": "{\"result\": \"12\"}"}]}

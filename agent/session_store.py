@@ -1,9 +1,12 @@
 """Filesystem-private, transactional local conversation state."""
 from contextlib import contextmanager, closing
 from dataclasses import asdict
-import fcntl
-import json
 import os
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
+import json
 from pathlib import Path
 import re
 import sqlite3
@@ -28,8 +31,15 @@ class SessionStore:
             raise ValueError("Invalid session identifier")
         # Serialize one session's turns without holding a database-wide write lock.
         lockfile = self.directory / f"{session_id}.lock"
-        with os.fdopen(os.open(lockfile, os.O_CREAT | os.O_RDWR, 0o600), "rb") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with os.fdopen(os.open(lockfile, os.O_CREAT | os.O_RDWR, 0o600), "r+b") as lock:
+            if os.name == "nt":
+                if lock.seek(0, 2) == 0:
+                    lock.write(b"\0")
+                    lock.flush()
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                fcntl.flock(lock, fcntl.LOCK_EX)
             with closing(sqlite3.connect(self.path, timeout=10)) as db:
                 row = db.execute("SELECT state FROM sessions WHERE id = ?", (session_id,)).fetchone()
                 state = AgentState(session_id=session_id)

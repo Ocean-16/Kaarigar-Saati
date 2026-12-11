@@ -7,3 +7,5 @@ voice/recordings/
 .env.*
 !.env.example
 .DS_Store
+.saati/
+rag/cache_data/
