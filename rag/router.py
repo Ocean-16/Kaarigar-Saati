@@ -3,7 +3,7 @@ import json
 import re
 
 from agent.llm import LLMError, llm
-from rag.topics import SEARCH_FACETS, TOPICS, mentioned_topics
+from rag.topics import SEARCH_FACETS, TOPICS, asks_to_apply_without_handloom_mark, mentioned_topics
 
 ROUTES = ["conversation", "local_knowledge", "live_knowledge", "agent_action"]
 ACTIONS = ["details", "capture_photo", "retake_photo", "publish_listing",
@@ -141,6 +141,11 @@ class IntelligentRouter:
                 result["marketplace"] = ""
 
         # The model selects context, but it never rewrites the user's question.
+        if ((explicit == ["Amazon Karigar"] or (not explicit and subject == "Amazon Karigar"))
+                and asks_to_apply_without_handloom_mark(message)
+                and result["route"] != "live_knowledge" and result["facet"] != "changes"):
+            result.update(route="local_knowledge", topic="Amazon Karigar", facet="requirements",
+                          follow_up=not explicit)
         query = message.strip()
         if result["follow_up"] and subject == result["topic"] and not explicit and subject:
             query = f"{subject}: {query}"

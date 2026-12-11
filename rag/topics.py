@@ -26,6 +26,14 @@ def normalize(value):
     return " ".join(value.split())
 
 
+def asks_to_apply_without_handloom_mark(text):
+    return bool(re.search(
+        r"\b(?:can|could|may) (?:i|we) (?:still )?(?:apply|register|join)\b"
+        r"(?: (?:for|to) amazon karigar)? without (?:an? )?handloom[- ]mark\b",
+        normalize(text),
+    ))
+
+
 def mentioned_topics(text):
     value = normalize(text)
     return [
