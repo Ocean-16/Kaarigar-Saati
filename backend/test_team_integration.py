@@ -15,6 +15,45 @@ from backend.agent_adapter import BackendAgentStore
 
 
 class TeamIntegration(unittest.TestCase):
+    def test_registration_wording_and_language_with_unavailable_model(self):
+        cases = (
+            ("Amazon Karigar", "What papers do I need to sign up for Amazon Karigar?", "en",
+             "GST registration"),
+            ("Amazon Karigar", "Amazon Karigar lo register avvadaniki ye docs kaavali?", "te-en",
+             "PAN kavali"),
+            ("Flipkart", "ఫ్లిప్‌కార్ట్‌లో నమోదు కోసం ఏ పత్రాలు కావాలి?", "te", "వ్యాపార వివరాలు"),
+            ("Flipkart", "Flipkart lo seller account ki em documents kavali and listing ante enti?",
+             "te-en", "Listing ante customers ki kanipinche"),
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            paths = {"KAARIGAR_DB": str(Path(folder) / "test.db"),
+                     "SAATI_WEB_DB": str(Path(folder) / "web.db"), "SAATI_OFFLINE": "1"}
+            with (patch.dict(os.environ, paths), TestClient(app) as client,
+                  patch("rag.hybrid_engine.is_fresh", return_value=True),
+                  patch("agent.llm.OllamaClient.generate_json", side_effect=LLMError("offline")),
+                  patch("rag.reranker.evidence_reranker.rerank", side_effect=OSError("offline"))):
+                for market, question, locale, expected in cases:
+                    with self.subTest(question=question):
+                        owner = client.post("/sessions").json()["token"]
+                        response = client.post(
+                            "/conversation", headers={"Authorization": "Bearer " + owner},
+                            json={"market": market, "language": "en", "message": question},
+                        )
+                        self.assertEqual(response.status_code, 200, response.text)
+                        body = response.json()
+                        self.assertEqual(body["agent_result"]["verification_mode"], "reviewed_faq")
+                        self.assertIn(expected, body["reply"])
+                        source = "https://seller.flipkart.com/faq" if market == "Flipkart" else "https://sell.amazon.in/grow-your-business/amazon-karigar"
+                        self.assertIn(source, body["reply"])
+                        with BackendAgentStore(owner).edit(owner) as state:
+                            self.assertEqual(state.language, locale)
+                dated = client.post(
+                    "/conversation", headers={"Authorization": "Bearer " + owner},
+                    json={"market": "Flipkart", "language": "en",
+                          "message": "Did Flipkart change the documents needed to register this month?"},
+                )
+                self.assertEqual(dated.json()["route"], "unavailable")
+
     def test_marketplace_faqs_survive_unavailable_answer_generation(self):
         question = "What docs are required to register in Amazon Karigar and what are listings mean ??"
         def model_reply(prompt, payload, schema):

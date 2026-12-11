@@ -3,7 +3,10 @@ import json
 import re
 
 from agent.llm import LLMError, llm
-from rag.topics import SEARCH_FACETS, TOPICS, asks_to_apply_without_handloom_mark, mentioned_topics
+from rag.topics import (
+    SEARCH_FACETS, TOPICS, asks_to_apply_without_handloom_mark, mentioned_topics,
+    registration_checklist_language,
+)
 
 ROUTES = ["conversation", "local_knowledge", "live_knowledge", "agent_action"]
 ACTIONS = ["details", "capture_photo", "retake_photo", "publish_listing",
@@ -69,6 +72,15 @@ class IntelligentRouter:
     def route(self, message, history=None, *, subject="", workflow="", language="en"):
         if not isinstance(message, str) or not message.strip():
             raise ValueError("Empty message")
+        explicit = mentioned_topics(message)
+        checklist_language = registration_checklist_language(message)
+        if checklist_language and len(explicit) == 1 and explicit[0] in {"Amazon Karigar", "Flipkart"}:
+            return {
+                "route": "local_knowledge", "topic": explicit[0], "topics": explicit,
+                "facet": "process", "follow_up": False, "language": checklist_language,
+                "action": "resume", "marketplace": "", "ambiguous": False,
+                "retrieval_query": message.strip(),
+            }
         context = {
             "message": message,
             "previous_public_subject": subject,
@@ -91,7 +103,6 @@ class IntelligentRouter:
                 result["language"] = language_code
                 break
 
-        explicit = mentioned_topics(message)
         # An explicit comparison can legitimately involve multiple subjects.
         # Such queries use the local corpus without a single-subject filter.
         result["ambiguous"] = False
