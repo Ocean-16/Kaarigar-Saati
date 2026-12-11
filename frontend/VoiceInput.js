@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Button, Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { AppState, Button, Linking, Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { File } from 'expo-file-system';
 import { ExpoSpeechRecognitionModule as Speech, useSpeechRecognitionEvent } from 'expo-speech-recognition';
@@ -15,12 +15,14 @@ export function VoiceInput({ target, language, setLanguage, onResult, onClose, t
   const [reviewPrompt, setReviewPrompt] = useState('');
   const [transcriptLanguage, setTranscriptLanguage] = useState(language);
   const [error, setError] = useState('');
+  const [needsSettings, setNeedsSettings] = useState(false);
   const active = useRef(true);
   const locked = useRef(false);
   const timer = useRef(null);
   const recording = useRef(false);
   const fileUri = useRef(null);
   const deviceListening = useRef(false);
+  const requestingPermission = useRef(false);
   useSpeechRecognitionEvent('result', event => {
     if (active.current && deviceListening.current && event.isFinal) setTyped(event.results[0]?.transcript || '');
   });
@@ -34,12 +36,17 @@ export function VoiceInput({ target, language, setLanguage, onResult, onClose, t
   });
   async function dictateOffline() {
     if (!Speech.supportsOnDeviceRecognition()) throw Error('Offline dictation unavailable on this phone.');
-    const result=await Speech.requestPermissionsAsync();
-    if (!active.current) return;
-    if (!result.granted) throw Error('Microphone permission is needed.');
+    setPhase('starting');
+    if (!(await requestMicrophone(() => Speech.requestPermissionsAsync()))) return;
     const locales={en:'en-IN',hi:'hi-IN',te:'te-IN',as:'as-IN',mwr:'mwr-IN'};
-    Speech.start({lang:locales[language],requiresOnDeviceRecognition:true,interimResults:false,recordingOptions:{persist:false}});
-    deviceListening.current=true;setPhase('dictating');
+    deviceListening.current = true;
+    try {
+      Speech.start({lang:locales[language],requiresOnDeviceRecognition:true,interimResults:false,recordingOptions:{persist:false}});
+      setPhase('dictating');
+    } catch (error) {
+      deviceListening.current = false;
+      throw error;
+    }
   }
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -69,7 +76,9 @@ export function VoiceInput({ target, language, setLanguage, onResult, onClose, t
   useEffect(() => {
     active.current = true;
     const sub = AppState.addEventListener('change', state => {
-      if (state === 'background' && active.current) close().catch(()=>{});
+      // Android can switch activities while showing its microphone permission dialog.
+      // There is no active recording during that dialog.
+      if (state === 'background' && active.current && !requestingPermission.current) close().catch(()=>{});
     });
     return () => { sub.remove(); if (active.current) discard().catch(()=>{}); };
   }, [recorder]);
@@ -78,14 +87,33 @@ export function VoiceInput({ target, language, setLanguage, onResult, onClose, t
     if (locked.current || !active.current) return;
     locked.current = true;
     setError('');
+    setNeedsSettings(false);
     try { await fn(); }
     catch (e) {
       if (active.current) {
-        setError(e.message);
+        setError(e?.message || t('Voice input failed. Please try again.', 'వాయిస్ ఇన్‌పుట్ పని చేయలేదు. మళ్లీ ప్రయత్నించండి.'));
         setPhase(previous => previous === 'transcript' ? previous : fileUri.current ? 'review' : 'ready');
       }
     }
     finally { locked.current = false; }
+  }
+
+  async function requestMicrophone(request) {
+    requestingPermission.current = true;
+    try {
+      const permission = await request();
+      if (!active.current) return false;
+      if (!permission.granted) {
+        setNeedsSettings(permission.canAskAgain === false);
+        throw Error(t('Allow microphone access or type your words.', 'మైక్ అనుమతి ఇవ్వండి లేదా టైప్ చేయండి.'));
+      }
+      if (AppState.currentState === 'background') {
+        throw Error(t('Return to the app and tap record again.', 'యాప్‌కి తిరిగి వచ్చి రికార్డ్ బటన్ మళ్లీ నొక్కండి.'));
+      }
+      return true;
+    } finally {
+      requestingPermission.current = false;
+    }
   }
   async function finish() {
     if (!active.current || !recording.current) return;
@@ -100,9 +128,7 @@ export function VoiceInput({ target, language, setLanguage, onResult, onClose, t
   }
   async function start() {
     setPhase('starting');
-    const permission = await AudioModule.requestRecordingPermissionsAsync();
-    if (!permission.granted) throw Error(t('Allow microphone access or type your words.', 'మైక్ అనుమతి ఇవ్వండి లేదా టైప్ చేయండి.'));
-    if (!active.current) return;
+    if (!(await requestMicrophone(() => AudioModule.requestRecordingPermissionsAsync()))) return;
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
     await recorder.prepareToRecordAsync();
     if (!active.current) { await recorder.stop(); erase(); return; }
@@ -130,6 +156,10 @@ export function VoiceInput({ target, language, setLanguage, onResult, onClose, t
   return <Modal visible animationType="slide" onRequestClose={()=>close().catch(()=>{})}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:28,gap:16}}>
       <Text accessibilityRole="header" style={{fontSize:26}}>{t('Voice input','వాయిస్ ఇన్‌పుట్')}</Text>
+      {!!error && <Text accessibilityRole="alert">{error}</Text>}
+      {needsSettings && <Button title={t('Open microphone settings','మైక్ సెట్టింగులు తెరవండి')}
+        onPress={()=>Linking.openSettings().catch(()=>setError(t('Open Settings to allow the microphone.','మైక్ అనుమతి కోసం సెట్టింగులు తెరవండి.')))}/>}
+      {phase==='starting' && <Text accessibilityLiveRegion="polite">{t('Opening the microphone…','మైక్ తెరుస్తోంది…')}</Text>}
       {phase==='ready' && <>
         <Text>{t('Choose the language you will speak.','మీరు మాట్లాడే భాష ఎంచుకోండి.')}</Text>
         {Object.entries(languages).map(([code,label])=><Pressable key={code} accessibilityRole="radio"
@@ -142,13 +172,16 @@ export function VoiceInput({ target, language, setLanguage, onResult, onClose, t
         </View>}
         {language==='mwr' && <Text>Marwari speech is experimental. Use English phrases for commands.</Text>}
         <Text>{t('Record up to 30 seconds on this phone. You choose whether to send the clip to your backend for transcription.', 'ఈ ఫోన్‌లో 30 సెకన్ల వరకు రికార్డ్ చేయండి. తర్వాత సర్వర్‌కు పంపాలా అని మీరు ఎంచుకోవచ్చు.')}</Text>
-        <Button title={t('Allow this recording','ఈ రికార్డింగ్ ప్రారంభించండి')} onPress={()=>attempt(start)}/>
-        <Button title={t('Allow on-device dictation','ఫోన్‌లోనే వాయిస్ టైపింగ్ ప్రారంభించండి')} onPress={()=>attempt(dictateOffline)}/>
+        <Button title={t('Record with microphone','ఈ రికార్డింగ్ ప్రారంభించండి')} onPress={()=>attempt(start)}/>
+        <Button title={t('Use phone dictation','ఫోన్‌లోనే వాయిస్ టైపింగ్ ప్రారంభించండి')} onPress={()=>attempt(dictateOffline)}/>
         <TextInput accessibilityLabel={t('Type instead','టైప్ చేయండి')} placeholder={t('Type instead','టైప్ చేయండి')} value={typed} onChangeText={setTyped} maxLength={1500} style={{minHeight:52,borderBottomWidth:1}}/>
         <Button title={t('Use these words','ఈ మాటలు వాడండి')} disabled={!typed.trim()} onPress={()=>attempt(()=>deliver(typed.trim()))}/>
       </>}
       {phase==='dictating' && <Button title={t('Stop dictation','వాయిస్ టైపింగ్ ఆపండి')} onPress={()=>Speech.stop()}/>}
-      {phase==='recording' && <Button title={t('Stop recording','రికార్డింగ్ ఆపండి')} onPress={()=>attempt(finish)}/>}
+      {phase==='recording' && <>
+        <Text accessibilityLiveRegion="polite">{t('Recording. Speak now.', 'రికార్డ్ అవుతోంది. ఇప్పుడు మాట్లాడండి.')}</Text>
+        <Button title={t('Stop recording','రికార్డింగ్ ఆపండి')} onPress={()=>attempt(finish)}/>
+      </>}
       {phase==='review' && <Button title={t('Send this clip for transcription','లిప్యంతరీకరణకు ఈ క్లిప్ పంపండి')} onPress={()=>attempt(send)}/>}
       {phase==='sending' && <Text accessibilityLiveRegion="polite">{t('Transcribing…','లిప్యంతరీకరణ జరుగుతోంది…')}</Text>}
       {phase==='transcript' && <>
@@ -160,7 +193,6 @@ export function VoiceInput({ target, language, setLanguage, onResult, onClose, t
           onPress={()=>attempt(()=>deliver(typed.trim(), transcriptLanguage))}/>
         <Button title={t('Record again','మళ్లీ రికార్డ్ చేయండి')} onPress={()=>{setTyped('');setPhase('ready');}}/>
       </>}
-      {!!error && <Text accessibilityRole="alert">{error}</Text>}
       <Button title={t('Close and discard local clip','మూసివేసి స్థానిక క్లిప్ తొలగించండి')} onPress={()=>close().catch(()=>{})}/>
     </ScrollView>
   </Modal>;
