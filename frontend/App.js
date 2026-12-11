@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -11,6 +11,14 @@ import { api, uploadPhoto } from './api';
 const marketplaces = {
   'Amazon Karigar': 'https://sell.amazon.in/grow-your-business/amazon-karigar',
   Flipkart: 'https://seller.flipkart.com/'
+};
+
+const previousScreen = {
+  seller: 'market',
+  options: 'seller',
+  details: 'photo',
+  review: 'details',
+  approved: 'review'
 };
 
 function Action({ icon, children, onPress, disabled, primary }) {
@@ -38,6 +46,9 @@ function Journey() {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const camera = useRef(null);
+  const cameraFrom = useRef('options');
+  const photoFrom = useRef('options');
+  const onboardingFrom = useRef('seller');
   const [permission, requestCamera] = useCameraPermissions();
   const [cameraReady, setCameraReady] = useState(false);
   const [chat, setChat] = useState(false);
@@ -52,7 +63,42 @@ function Journey() {
   useEffect(() => () => {
     if (playbackFile.current?.exists) playbackFile.current.delete();
   }, []);
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (lock.current) return true;
+      if (chat) {
+        setChat(false);
+        return true;
+      }
+      if (step === 'camera') go(cameraFrom.current);
+      else if (step === 'photo') go(photoFrom.current);
+      else if (step === 'onboard') go(onboardingFrom.current);
+      else if (step === 'done') startAnotherListing();
+      else if (previousScreen[step]) go(previousScreen[step]);
+      else return false;
+      say('');
+      return true;
+    });
+    return () => subscription.remove();
+  }, [chat, step]);
   const t = (en, te) => lang === 'te' ? te : en;
+
+  function startAnotherListing() {
+    setTitle('');
+    setDescription('');
+    setUri('');
+    setImageId('');
+    setAnalysis(null);
+    setApproval('');
+    setProduct('');
+    setReceipt('');
+    go('market');
+  }
+
+  function openOnboarding(from) {
+    onboardingFrom.current = from;
+    go('onboard');
+  }
 
   async function run(fn) {
     if (lock.current) return;
@@ -70,6 +116,8 @@ function Journey() {
       return;
     }
     setCameraReady(false);
+    cameraFrom.current = step;
+    if (step !== 'photo') photoFrom.current = step;
     go('camera');
   }
   async function capture_image() {
@@ -173,18 +221,18 @@ function Journey() {
     </> : <>
       {step==='market' && Object.keys(marketplaces).map(name=><Action key={name} icon="storefront-outline" onPress={()=>{setMarket(name);setMessages([]);say('');go('seller');}}>{name}</Action>)}
       {step==='seller' && <>
-        {button(t('I’m new here','ఇక్కడ అమ్మడం నాకు కొత్త'),'person-add-outline',()=>go('onboard'),true)}
+        {button(t('I’m new here','ఇక్కడ అమ్మడం నాకు కొత్త'),'person-add-outline',()=>openOnboarding('seller'),true)}
         {button(t('I already sell here','ఇక్కడ ఇప్పటికే అమ్ముతున్నాను'),'storefront-outline',()=>go('options'))}
         {button(t('Change marketplace','వేదిక మార్చండి'),'arrow-back',()=>go('market'))}</>}
       {['options','onboard'].includes(step) && <>
         {step==='onboard' && <><Text style={styles.body}>{market==='Flipkart'?t('Prepare your contact details, pickup address and product details.','సంప్రదింపు వివరాలు, పికప్ చిరునామా, ఉత్పత్తి వివరాలు సిద్ధం చేసుకోండి.'):t('Prepare your craft description and business contact details.','చేతిపని వివరణ, వ్యాపార సంప్రదింపు వివరాలు సిద్ధం చేసుకోండి.')}</Text>
         {button(t('Open registration','నమోదు తెరవండి'),'open-outline',()=>Linking.openURL(marketplaces[market]))}</>}
         {button(t('Photograph a product','ఉత్పత్తి ఫోటో తీయండి'),'camera-outline',openCamera,true)}
-        {step==='options' && button(t('Registration help','నమోదు సహాయం'),'list-outline',()=>go('onboard'))}
+        {step==='options' && button(t('Registration help','నమోదు సహాయం'),'list-outline',()=>openOnboarding('options'))}
         {button(t('Seller options','విక్రేత ఎంపికలు'),'arrow-back',()=>go('seller'))}</>}
       {step==='camera' && <>{!chat && <CameraView ref={camera} style={styles.photo} facing="back" onCameraReady={()=>setCameraReady(true)} onMountError={()=>say(t('Camera unavailable','కెమెరా అందుబాటులో లేదు'))}/>}
         {button(t('Capture','ఫోటో తీయి'),'camera',capture_image,true,!cameraReady)}
-        {button(t('Cancel','రద్దు'),'arrow-back',()=>go(uri?'photo':'options'))}</>}
+        {button(t('Cancel','రద్దు'),'arrow-back',()=>go(cameraFrom.current))}</>}
       {step==='photo' && <>{photo}
         {button(t('Use this photo','ఈ ఫోటో వాడండి'),'checkmark-circle-outline',async()=>{const result=await uploadPhoto(uri);setImageId(result.image_id);go('details');},true)}
         {button(t('Retake','మళ్లీ తీయి'),'camera-reverse-outline',openCamera)}</>}
@@ -216,7 +264,7 @@ function Journey() {
           button(t('Submit demo listing','డెమో లిస్టింగ్ పంపండి'),'send-outline',async()=>{const result=await api('/submissions',{product_id:product,approval_id:approval});setReceipt(result.receipt);go('done');},true)}
         {button(t('Reject and edit','తిరస్కరించి సవరించండి'),'create-outline',()=>propose('reject'))}</>}
       {step==='done' && <><Text selectable style={styles.body}>{t('Demo receipt','డెమో రసీదు')} · {receipt}</Text>
-        {button(t('Start another listing','మరో లిస్టింగ్ ప్రారంభించండి'),'add-circle-outline',()=>{setTitle('');setDescription('');setUri('');setImageId('');setApproval('');setProduct('');go('market');})}</>}
+        {button(t('Start another listing','మరో లిస్టింగ్ ప్రారంభించండి'),'add-circle-outline',startAnotherListing)}</>}
       {['seller','options','onboard','camera','photo','details','review','approved'].includes(step) && button(t('Speak a command','ఆదేశం చెప్పండి'),'mic-outline',()=>listen('command'))}
       {!!market && step!=='market' && button(t('Ask Saathi','సాథిని అడగండి'),'chatbubbles-outline',()=>{if(step==='camera')setCameraReady(false);setChat(true);})}
     </>}
