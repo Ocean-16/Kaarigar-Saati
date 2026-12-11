@@ -70,6 +70,19 @@ registry = SourceRegistry()
 
 registry.register(
     KnowledgeSource(
+        source_id="amazon_karigar",
+        name="Amazon Karigar registration FAQ",
+        url="https://sell.amazon.in/grow-your-business/amazon-karigar",
+        category="marketplace",
+        allowed_hosts=("sell.amazon.in",),
+        refresh_hours=168,
+        max_download_bytes=5 * 1024 * 1024,
+    )
+)
+
+
+registry.register(
+    KnowledgeSource(
         source_id="pm_vishwakarma",
         name="PM Vishwakarma",
         url="https://pmvishwakarma.gov.in/",

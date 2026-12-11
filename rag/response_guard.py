@@ -63,8 +63,12 @@ Use ONLY cited IDs for support; examine ALL context for contradictions, missing
 qualifications, unsupported quantities, misleading first sentences and conflicts.
 A question in a source is not proof of its answer. A necessary condition is not
 a sufficient condition; an exception to a restriction is not guaranteed approval.
-A partial answer must disclose important missing information. A complete answer
-must address the requested scope, including applicable exclusions and exceptions.
+For partial status the application adds a separate limitation notice. Audit only
+the answer's factual content. Reject partial answers that are misleading due to
+omitted known qualifications, or that present incomplete coverage as exhaustive.
+Do not require prose claims about absent evidence or unverified approval outcomes.
+A complete answer must address the requested scope, including applicable
+exclusions and exceptions.
 For historical changes require explicitly dated change evidence. If current_only
 is true, audit only a description of documented requirements, not a change claim.
 Do not infer facts from your knowledge or from the user's assumptions. Do not
@@ -152,7 +156,22 @@ class ResponseGuard:
         if not isinstance(result, dict):
             return reject("Invalid audit result")
         if result.get("verdict") != "PASS" or result.get("issues") != []:
-            return reject("Factual audit rejected answer")
+            issues = result.get("issues")
+
+            details = []
+
+            if isinstance(issues, list):
+                details = [
+                    " ".join(issue.split())[:120]
+                    for issue in issues[:3]
+                    if isinstance(issue, str) and issue.strip()
+                ]
+
+            return reject(
+                "Factual audit rejected answer: "
+                + ("; ".join(details) if details
+                   else "No specific reason supplied")
+            )
         checks = result.get("checks")
         if not isinstance(checks, list) or len(checks) != len(units):
             return reject("Audit did not cover all answer units")

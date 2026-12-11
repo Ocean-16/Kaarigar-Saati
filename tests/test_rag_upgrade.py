@@ -232,12 +232,14 @@ class TestRetrieval(unittest.TestCase):
         engine = OfflineEngine(client, [], web=web)
         with patch.dict("os.environ", {"SAATI_OFFLINE": "0"}):
             first = engine.answer("What is the fee?", topic="Amazon Karigar")
+            self.assertEqual(web.search.call_count, 2)
             second = engine.answer("What is the fee?", topic="Amazon Karigar")
+            self.assertEqual(web.search.call_count, 2)
             live = engine.answer("What is the latest fee?", topic="Amazon Karigar", live=True)
         self.assertTrue(first["search_attempted"])
         self.assertFalse(second["search_attempted"])
         self.assertTrue(live["search_attempted"])
-        self.assertEqual(web.search.call_count, 2)
+        self.assertEqual(web.search.call_count, 4)
         self.assertNotIn("What is the fee?", str(web.search.call_args_list))
 
     def test_cache_tampered_hash_is_excluded(self):

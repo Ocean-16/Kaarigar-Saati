@@ -44,29 +44,29 @@ Commands always go through the team's parser. A matched command presents the act
 
 Install the backend requirements and `voice/requirements-local.txt` into a compatible Python environment. Follow `voice/README.md` for model access and consented reference recordings. Telugu ASR uses the same small checkpoint as English and the Hindi retry. Experimental Telugu synthesis requires its own `.models/references/te.wav` and matching `te.txt`. Run `python -m voice.setup_check` before testing speech. Rebuild the Android development app after installing the frontend dependencies to include expo-audio.
 
-The session-authenticated routes are `GET /voice/languages`, `POST /voice/interpret` (text and language), `POST /voice/transcribe?language=en` (raw WAV or mobile AAC/MP4), and `POST /voice/speak` (text and language, returns WAV). Synthesis reads text in the selected language without translating it. Ask Saathi now uses the updated Person 4 agent and hybrid RAG, with history scoped to the authenticated demo session. Mobile buttons own listing actions; chat does not grant listing approval.
+The session-authenticated routes are `GET /voice/languages`, `POST /voice/interpret` (text and language), `POST /voice/transcribe?language=en` (raw WAV or mobile AAC/MP4), and `POST /voice/speak` (text and language, returns WAV). Synthesis reads text in the selected language without translating it. Ask Saathi now uses the updated Person 4 agent and hybrid RAG, with history scoped to the authenticated demo session. The current mobile screens use separate listing buttons. The conversation API also supports the agent’s consent-based demo listing workflow.
 
 To run the backend workflow test, install `httpx` alongside the backend requirements and run `python -m unittest backend.test_workflow` from the repo root.
 
 ## Team integration
 
-The integration branch combines main at `10754d3`, Person 3 at `1d04ccb`, and the Python source/tests from Person 4's archive at `8e10e11`. The archive's training scripts and synthetic datasets are included; model adapter binaries and runtime caches are excluded. Windows session locking and the broken intelligence requirements line are fixed locally.
+The integration branch combines main at `10754d3`, Person 3 at `1d04ccb`, and the Python source/tests from Person 4's archive at `8e10e11`. The backend also incorporates Ocean at `29f47e4`, including the session-backed agent adapter and `POST /conversation/photo`. The Android UI does not yet act on camera directives from chat. The archive's training scripts and synthetic datasets are included; model adapter binaries and runtime caches are excluded. Windows session locking and the broken intelligence requirements line are fixed locally.
 
 On the product details screen, choose **Check my product photo**. Person 3's pipeline checks image quality before invoking vision. Suggestions and questions remain provisional. Choose **Use suggested name and description** to copy them into editable fields, then review and approve normally. Analysis never creates or approves a listing. Poor photos produce retake guidance; unavailable vision leaves manual entry available.
 
-Install `backend/requirements.txt`. For local inference, run Ollama with `qwen3:4b-instruct`, `qwen3-vl:2b-instruct` and `bge-m3`. Configure `SAATI_MODEL` and `OLLAMA_URL` if needed. Person 4's agent supports its Lyzr provider through environment configuration; no credentials are included. Set `SAATI_OFFLINE=1` to restrict model transport to loopback. Reviewed local RAG retrieval additionally needs `chromadb` on a supported Python environment. Tavily discovery needs `TAVILY_API_KEY`. Without reviewed sources the assistant reports insufficient evidence. Live models, Telugu quality and native phone behavior need device testing.
+Install `backend/requirements.txt`. For local inference, run Ollama with `qwen3:4b-instruct`, `qwen3-vl:2b-instruct` and `bge-m3`. Configure `SAATI_MODEL` and `OLLAMA_URL` if needed. Person 4's agent supports its Lyzr provider through environment configuration; no credentials are included. Set `SAATI_OFFLINE=1` to restrict model transport to loopback. The backend includes reviewed Amazon Karigar FAQ excerpts and uses text retrieval when the optional Chroma vector index is unavailable. Tavily discovery needs `TAVILY_API_KEY`. The assistant reports insufficient evidence if it cannot verify an answer. Live models, Telugu quality and native phone behavior need device testing.
 
 Person 3's marketplace simulator and pricing modules are included and tested separately. Mobile submission still uses the existing receipt demo: the simulator requires confirmed material, category, price and quantity that this screen does not collect yet. No real marketplace publication occurs.
 
 Run the mobile/agent regression checks from this checkout:
 
 ```powershell
-python -m unittest backend.test_team_integration backend.test_workflow backend.test_voice_integration voice.test_commands voice.test_assamese voice.test_speech tests.test_person4_integration
+python -m unittest backend.test_team_integration backend.test_workflow backend.test_agent_integration backend.test_voice_integration voice.test_commands voice.test_assamese voice.test_speech tests.test_person4_integration
 python -m unittest discover -s intelligence/tests -p "test_*.py"
 python -m unittest discover -s marketplace/tests -p "test_*.py"
 ```
 
-After installing Chroma, run `python -m unittest tests.test_rag_upgrade` as well. Future teammate changes should be fetched and merged into this branch, followed by these checks. The original parent checkout remains on `nikki`.
+Run `python -m unittest tests.test_rag_upgrade tests.test_tool_workflow` for the agent and retrieval checks. Future teammate changes should be fetched and merged into this branch, followed by these checks. The original parent checkout remains on `nikki`.
 
 ## Browser onboarding prototype
 

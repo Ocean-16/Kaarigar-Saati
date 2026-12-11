@@ -9,3 +9,5 @@ voice/recordings/
 .DS_Store
 .saati/
 rag/cache_data/
+rag/vector_store/
+*.backup.json

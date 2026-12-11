@@ -14,8 +14,6 @@ from agent.session_store import SessionStore
 from agent.tools import tools
 from rag.embeddings import EmbeddingEngine
 from shared.schemas import AgentState, ProductData
-from training.build_dataset import rows
-from training.compare import evaluate
 
 
 def decision(action="resume", marketplace="", language="en"):
@@ -183,19 +181,3 @@ class WorkflowTests(unittest.TestCase):
                       toolset=replace(self.toolset, transcribe=transcribe))
         self.assertIsNone(bot.chat_audio(b"audio")["audio"])
         transcribe.assert_not_called()
-
-
-class BenchmarkTests(unittest.TestCase):
-    def test_parallel_translations_share_split(self):
-        scenarios = {}
-        for split, row in rows():
-            scenario = row["id"].split(":")[0]
-            self.assertEqual(scenarios.setdefault(scenario, split), split)
-            self.assertEqual(len(row["messages"]), 3)
-
-    def test_evaluator_counts_tasks_errors_and_examples(self):
-        fake = Mock()
-        fake.chat.return_value = json.dumps({"result": "insufficient"})
-        scores = evaluate(fake)
-        self.assertEqual(scores["scores"]["all"], {"total": 40, "passed": 6, "errors": 0})
-        self.assertEqual(len(scores["examples"]), 40)

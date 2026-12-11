@@ -766,7 +766,28 @@ class WebSearch:
                 response = client.search(
                     query=query,
                     search_depth="basic",
-                    include_domains=list(TRUSTED_DOMAINS),
+                    include_domains=list({
+                        "ONDC": (
+                            "ondc.org",
+                            "resources.ondc.org"
+                        ),
+                        "Amazon Karigar": (
+                            "sell.amazon.in",
+                            "sellercentral.amazon.in"
+                        ),
+                        "Flipkart": (
+                            "seller.flipkart.com",
+                        ),
+                        "PM Vishwakarma": (
+                            "pmvishwakarma.gov.in",
+                            "pib.gov.in",
+                            "msme.gov.in"
+                        ),
+                        "Development Commissioner Handicrafts": (
+                            "handicrafts.nic.in",
+                            "pib.gov.in"
+                        )
+                    }.get(topic, TRUSTED_DOMAINS)),
                     include_raw_content="text",
                     include_answer=False,
                     max_results=5,

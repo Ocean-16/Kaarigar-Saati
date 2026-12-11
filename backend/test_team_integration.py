@@ -5,30 +5,36 @@ from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from backend.api import app
-from backend.assistant import answer
 from agent.llm import LLMError
-from agent.session_store import SessionStore
+from backend.agent_adapter import BackendAgentStore
 
 
 class TeamIntegration(unittest.TestCase):
-    def test_assistant_history_is_owned_and_actions_use_mobile_ui(self):
-        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"KAARIGAR_DB": str(Path(folder)/"test.db")}):
+    def test_assistant_history_is_scoped_to_session_and_marketplace(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"KAARIGAR_DB": str(Path(folder)/"test.db")}), TestClient(app) as client:
+            owner = client.post("/sessions").json()["token"]
+            other = client.post("/sessions").json()["token"]
+            headers = {"Authorization": "Bearer " + owner}
+            body = {"market": "Flipkart", "language": "en", "message": "Hello"}
             with patch("rag.router.IntelligentRouter.route", return_value={"route":"conversation", "language":"en"}), patch("agent.llm.OllamaClient.generate_text", return_value="Hello artisan"):
-                self.assertEqual(answer("one", "hello", "Flipkart", "en")["reply"], "Hello artisan")
-            store = SessionStore(Path(folder)/"assistant")
-            with store.edit("one") as state:
-                self.assertEqual(len(state.history), 2)
-            with store.edit("two") as state:
-                self.assertEqual(state.history, [])
-            with patch("rag.router.IntelligentRouter.route", return_value={"route":"agent_action"}):
-                self.assertEqual(answer("one", "approve", "Flipkart", "en")["route"], "mobile_action")
+                reply = client.post("/conversation", json=body, headers=headers)
+                self.assertEqual(reply.json()["reply"], "Hello artisan")
+                with BackendAgentStore(owner).edit(owner) as state:
+                    self.assertEqual(len(state.history), 2)
+                with BackendAgentStore(other).edit(other) as state:
+                    self.assertEqual(state.history, [])
+                reply = client.post("/conversation", json={**body, "market":"Amazon Karigar"}, headers=headers)
+                self.assertEqual(reply.status_code, 200)
+                with BackendAgentStore(owner).edit(owner) as state:
+                    self.assertEqual(state.marketplace, "Amazon Karigar")
+                    self.assertEqual(len(state.history), 2)
             with patch("rag.router.IntelligentRouter.route", side_effect=LLMError("offline")):
-                self.assertEqual(answer("one", "hello", "Flipkart", "en")["route"], "unavailable")
+                reply = client.post("/conversation", json={**body, "market":"Amazon Karigar"}, headers=headers)
+                self.assertEqual(reply.json()["route"], "unavailable")
 
     def test_photo_analysis_ownership_and_no_automatic_draft(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"KAARIGAR_DB": str(Path(folder)/"test.db")}), TestClient(app) as client:

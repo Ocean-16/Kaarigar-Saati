@@ -35,6 +35,7 @@ class AgentState:
     permissions: dict = field(default_factory=dict)
 
     image_approved: bool = False
+    camera_request: Optional[dict] = None  # UI directive, not camera permission
 
     listing: Optional[dict] = None
     listing_approved: bool = False

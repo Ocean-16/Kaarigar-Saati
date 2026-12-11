@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -15,7 +15,7 @@ from .database import db
 
 class MobileWorkflow(unittest.TestCase):
     def test_marketplace_workflows(self):
-        with patch("backend.assistant.answer", side_effect=lambda owner, message, market, language: {"reply": market + " help", "mock": False}), tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"KAARIGAR_DB": str(Path(folder) / "test.db")}), TestClient(app) as client:
+        with patch("backend.api.make_chatbot", side_effect=lambda owner, market, language: Mock(chat=Mock(return_value=market + " help"), last_result=None, last_route="conversation")), tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"KAARIGAR_DB": str(Path(folder) / "test.db")}), TestClient(app) as client:
             headers = {"Authorization": "Bearer " + client.post("/sessions").json()["token"]}
             other = {"Authorization": "Bearer " + client.post("/sessions").json()["token"]}
             jpeg = BytesIO()

@@ -6,6 +6,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
+from .agent_adapter import attach_photo, make_chatbot
 from .database import db, initialize, new_id, save_conversation, save_product, submit_listing
 from .storage import save_image
 from .voice_api import router as voice_router
@@ -52,7 +53,16 @@ class Submission(BaseModel):
 class Message(BaseModel):
     message: ShortText
     market: Market
-    language: Literal["en", "te"] = "en"
+    language: Literal["en", "hi", "te", "kn", "hi-en", "te-en"] = "en"
+
+
+class PhotoAttachment(BaseModel):
+    image_id: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
+    request_id: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")] | None = None
+
+
+def agent_factory():
+    return make_chatbot
 
 
 @app.post("/sessions")
@@ -110,11 +120,31 @@ def submit(data: Submission, owner=Depends(session)):
 
 
 @app.post("/conversation")
-def chat(data: Message, owner=Depends(session)):
-    from .assistant import answer
-    result = answer(owner, data.message, data.market, data.language)
-    save_conversation(owner, {"artisan": data.message, "assistant": result["reply"]})
-    return result
+def chat(data: Message, owner=Depends(session), factory=Depends(agent_factory)):
+    bot = factory(owner, market=data.market, language=data.language)
+    reply = bot.chat(data.message)
+    save_conversation(owner, {"artisan": data.message, "assistant": reply})
+    result = bot.last_result or {}
+    return {
+        "reply": reply,
+        "mock": False,
+        "agent_result": bot.last_result,
+        "route": bot.last_route,
+        "sources": result.get("sources", []),
+        "knowledge_found": result.get("knowledge_found"),
+        "live_verified": result.get("live_verified", False),
+    }
+
+
+@app.post("/conversation/photo")
+def conversation_photo(data: PhotoAttachment, owner=Depends(session), factory=Depends(agent_factory)):
+    bot = factory(owner)
+    response = attach_photo(bot, data.image_id, data.request_id)
+    return {
+        "reply": response.message,
+        "agent_result": {"action": response.action, "data": response.data,
+                         "requires_permission": response.requires_permission},
+    }
 
 
 @app.post("/images/{image_id}/analysis")
