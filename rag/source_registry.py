@@ -67,6 +67,18 @@ class SourceRegistry:
 
 registry = SourceRegistry()
 
+registry.register(
+    KnowledgeSource(
+        source_id="flipkart_seller_faq",
+        name="Flipkart Seller Hub registration FAQ",
+        url="https://seller.flipkart.com/faq",
+        category="marketplace",
+        allowed_hosts=("seller.flipkart.com",),
+        refresh_hours=168,
+        max_download_bytes=5 * 1024 * 1024,
+    )
+)
+
 
 registry.register(
     KnowledgeSource(

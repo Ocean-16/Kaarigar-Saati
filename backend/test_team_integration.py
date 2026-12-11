@@ -14,7 +14,7 @@ from backend.agent_adapter import BackendAgentStore
 
 
 class TeamIntegration(unittest.TestCase):
-    def test_karigar_checklist_survives_unavailable_answer_generation(self):
+    def test_marketplace_faqs_survive_unavailable_answer_generation(self):
         question = "Heyy, can you tell me what documents are needed to complete registration in Amazon Karigar"
         def model_reply(prompt, payload, schema):
             if "follow_up" in schema["properties"]:
@@ -38,6 +38,14 @@ class TeamIntegration(unittest.TestCase):
                     json={"market": "Amazon Karigar", "language": "en",
                           "message": "Can I apply without a handloom mark?"},
                 )
+                flipkart_replies = [
+                    client.post(
+                        "/conversation", headers={"Authorization": "Bearer " + owner},
+                        json={"market": market, "language": "en",
+                              "message": "What documents do I need to register on Flipkart?"},
+                    )
+                    for market in ("Amazon Karigar", "Flipkart")
+                ]
         self.assertEqual(response.status_code, 200, response.text)
         reply = response.json()
         self.assertEqual(reply["agent_result"]["verification_mode"], "reviewed_faq")
@@ -49,6 +57,11 @@ class TeamIntegration(unittest.TestCase):
         self.assertEqual(follow_up.json()["agent_result"]["verification_mode"], "reviewed_faq")
         self.assertIn("can apply to Amazon Karigar without a handloom mark", follow_up.json()["reply"])
         self.assertIn("before deciding whether you can join", follow_up.json()["reply"])
+        for response in flipkart_replies:
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertIn("GSTIN is mandatory for taxable products", response.json()["reply"])
+            self.assertEqual([source["url"] for source in response.json()["sources"]],
+                             ["https://seller.flipkart.com/faq"])
 
     def test_assistant_history_is_scoped_to_session_and_marketplace(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"KAARIGAR_DB": str(Path(folder)/"test.db")}), TestClient(app) as client:
