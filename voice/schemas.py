@@ -13,3 +13,14 @@ class AudioQuality:
     clipping_fraction: float | None = None
     speech_duration_seconds: float | None = None
     issues: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SpectralFeatures:
+    sample_rate_hz: int
+    fft_peak_hz: float | None
+    spectral_centroid_hz: float | None
+    mean_spectral_flatness: float | None
+    stft_frame_count: int
+    stft_window_samples: int
+    stft_hop_samples: int
