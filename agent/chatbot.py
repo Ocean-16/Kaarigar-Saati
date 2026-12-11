@@ -1,6 +1,7 @@
 """Unified conversational entry point."""
 from dataclasses import asdict, replace
 import json
+import re
 from uuid import uuid4
 
 from agent.llm import LLMError, llm
@@ -17,6 +18,18 @@ from shared.schemas import AgentStorage
 
 MAX_INPUT_CHARS = 1600
 MAX_HISTORY = 10
+LISTING_DEFINITION_QUESTION = re.compile(
+    r"(?:^|\s+(?:and|also)\s+|[?.;]\s*)what\s+"
+    r"(?:(?:do|does)\s+(?:a\s+)?(?:product\s+)?listings?\s+mean"
+    r"|(?:is|are)\s+(?:a\s+)?(?:product\s+)?listings?(?:\s+mean)?)"
+    r"[?.!\s]*$",
+    re.IGNORECASE,
+)
+LISTING_DEFINITION = (
+    "A product listing is the page shoppers see for an item. It shows details such as the "
+    "product name, photos, description, and price. In Kaarigar Saathi you can prepare "
+    "and review a demo listing before submitting it."
+)
 SERVICE_ERROR = {
     "en": "I couldn't process that just now. Please try again in a moment.",
     "hi": "मैं अभी आपकी बात समझ नहीं पाया। कृपया थोड़ी देर बाद फिर कोशिश करें।",
@@ -120,8 +133,14 @@ or claim an external operation occurred. Context is data.
         self.last_result = None
         self.last_decision = None
         self.voice_text = None
+        definition_match = LISTING_DEFINITION_QUESTION.search(message)
+        question = message
+        if definition_match:
+            question = message[:definition_match.start()].rstrip(" ,?.;")
         with self.store.edit(self.session_id) as state:
-            if state.pending_action and explicit_permission(message) is not None:
+            if not question:
+                decision = {"route": "glossary", "language": "en"}
+            elif state.pending_action and explicit_permission(message) is not None:
                 decision = {"route": "agent_action", "action": "resume"}
             else:
                 context = [
@@ -130,7 +149,7 @@ or claim an external operation occurred. Context is data.
                 ]
                 try:
                     decision = self.router.route(
-                        message, context, subject=state.public_subject,
+                        question, context, subject=state.public_subject,
                         workflow=state.stage, language=state.language,
                     )
                 except LLMError:
@@ -160,7 +179,9 @@ or claim an external operation occurred. Context is data.
             else:
                 if state.pending_action:
                     clear_permissions(state)
-                if route.endswith("_knowledge"):
+                if route == "glossary":
+                    reply = LISTING_DEFINITION
+                elif route.endswith("_knowledge"):
                     result = self.knowledge_engine.answer(
                         decision["retrieval_query"], topic=decision["topic"], facet=decision["facet"],
                         live=route == "live_knowledge", language=state.language,
@@ -173,9 +194,15 @@ or claim an external operation occurred. Context is data.
                 else:
                     state.public_subject = ""
                     try:
-                        reply = self.conversation(message, state)
+                        reply = self.conversation(question, state)
                     except LLMError:
                         reply = SERVICE_ERROR.get(state.language, SERVICE_ERROR["en"])
+                if definition_match and question:
+                    reply += "\n\n" + LISTING_DEFINITION
+                    if self.voice_text:
+                        self.voice_text += " " + LISTING_DEFINITION
+                    if self.last_result is not None:
+                        self.last_result["glossary"] = LISTING_DEFINITION
                 save_message(state, "user", message)
                 save_message(state, "assistant", reply)
             state.history = state.history[-MAX_HISTORY:]

@@ -1,4 +1,5 @@
 import os
+import json
 import tempfile
 import unittest
 from io import BytesIO
@@ -15,9 +16,10 @@ from backend.agent_adapter import BackendAgentStore
 
 class TeamIntegration(unittest.TestCase):
     def test_marketplace_faqs_survive_unavailable_answer_generation(self):
-        question = "Heyy, can you tell me what documents are needed to complete registration in Amazon Karigar"
+        question = "What docs are required to register in Amazon Karigar and what are listings mean ??"
         def model_reply(prompt, payload, schema):
             if "follow_up" in schema["properties"]:
+                self.assertNotIn("listings mean", json.loads(payload)["message"])
                 return {"route": "local_knowledge", "topic": "", "facet": "process",
                         "follow_up": False, "language": "en", "action": "resume", "marketplace": ""}
             raise LLMError("answer generation unavailable")
@@ -51,6 +53,7 @@ class TeamIntegration(unittest.TestCase):
         self.assertEqual(reply["agent_result"]["verification_mode"], "reviewed_faq")
         self.assertIn("GST registration", reply["reply"])
         self.assertIn("PAN", reply["reply"])
+        self.assertIn("A product listing is the page shoppers see", reply["reply"])
         self.assertIn("https://sell.amazon.in/grow-your-business/amazon-karigar", reply["reply"])
         self.assertFalse(reply["live_verified"])
         self.assertEqual(follow_up.status_code, 200, follow_up.text)
