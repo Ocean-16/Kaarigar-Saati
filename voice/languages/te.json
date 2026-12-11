@@ -1,0 +1,14 @@
+{
+  "code": "te", "name": "Telugu", "aliases": ["telugu", "te-in", "తెలుగు"],
+  "review_status": "needs_native_review_and_speaker_testing",
+  "speech": {"asr": "whisper", "asr_model": "small", "asr_language": "te", "tts": "dhvaani", "tts_experimental": true},
+  "accept_english_commands": true,
+  "commands": {
+    "capture": ["ఫోటో తీయి", "ఫోటో తీయండి"], "retake": ["మళ్లీ తీయి", "మళ్లీ ఫోటో తీయండి"],
+    "approve": ["ఆమోదించు", "ఆమోదించండి"], "reject": ["తిరస్కరించు", "తిరస్కరించండి"],
+    "talk_to_human": ["సహాయం", "మనిషితో మాట్లాడాలి"]
+  },
+  "negations": ["వద్దు", "వద్ద", "కాదు"],
+  "negated_commands": {"capture": ["ఫోటో తీయకు"], "approve": ["ఆమోదించకు"], "reject": ["తిరస్కరించకు"]},
+  "prompts": {"unclear_command": "ఆదేశం స్పష్టంగా లేదు. మళ్లీ చెప్పండి.", "unclear_speech": "మళ్లీ చెప్పండి."}
+}

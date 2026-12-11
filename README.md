@@ -34,7 +34,17 @@ The speech module requires a native development build. For a physical device ove
 
 Choose a marketplace and seller path. Take a photo, confirm or retake it, enter product details (or load the marked sample), and preview the listing. Approval and demo submission are separate actions. While the camera is open, tap the microphone and say “capture”. At photo review say “retake”, or at listing review say “approve” or “reject”. Ask Saathi accepts typed or dictated questions and can save a demo human-help request.
 
-The conversation reply and sample listing are placeholders for the agent and intelligence modules. The app uses native speech recognition as a temporary input adapter. Speech recognition, Telugu availability and camera permissions must be tested on the target phone. The backend accepts only an explicitly approved listing and returns the same demo receipt on submission retries.
+### Voice integration on integration-nikki
+
+Choose **Speak a command** or **Dictate**, then select the language for that utterance. Interface text is available in English and Telugu. Speech input supports the team's English, Hindi, Assamese (draft) and Marwari (experimental) packs, plus a draft Telugu pack using multilingual Whisper small. Marwari currently understands the pack’s English command phrases. Native Marwari command phrases and Telugu model quality still need speaker review.
+
+The microphone opens only after tapping a recording or offline dictation choice. A local-model clip stops after 30 seconds. The user can discard it or explicitly send it to the configured backend. Normal close, cancel and background transitions discard the local clip. The receiving route decodes the audio in memory and passes it to the voice module; it does not save recordings in the product or conversation database. Use HTTPS for audio sent outside the USB development tunnel. Device-only dictation requires an installed offline recognizer for the chosen language. Typed words also work when model weights are unavailable.
+
+Commands always go through the team's parser. A matched command presents the action for confirmation. Approval and rejection also show the listing and marketplace. Cancel dismisses the proposed action. Unclear or negated commands prompt a retry. Voice confirmation and final demo submission are separate.
+
+Install the backend requirements and `voice/requirements-local.txt` into a compatible Python environment. Follow `voice/README.md` for model access and consented reference recordings. Telugu ASR uses the same small checkpoint as English and the Hindi retry. Experimental Telugu synthesis requires its own `.models/references/te.wav` and matching `te.txt`. Run `python -m voice.setup_check` before testing speech. Rebuild the Android development app after installing the frontend dependencies to include expo-audio.
+
+The session-authenticated routes are `GET /voice/languages`, `POST /voice/interpret` (text and language), `POST /voice/transcribe?language=en` (raw WAV or mobile AAC/MP4), and `POST /voice/speak` (text and language, returns WAV). Synthesis reads text in the selected language without translating it. Ask Saathi still returns demo text; the AI agent and product intelligence remain separate integrations.
 
 To run the backend workflow test, install `httpx` alongside the backend requirements and run `python -m unittest backend.test_workflow` from the repo root.
 

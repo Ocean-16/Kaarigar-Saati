@@ -8,6 +8,7 @@ from typing import Annotated
 
 from .database import db, initialize, new_id, save_conversation, save_product, submit_listing
 from .storage import save_image
+from .voice_api import router as voice_router
 
 
 @asynccontextmanager
@@ -27,6 +28,9 @@ def session(authorization: str = Header(default="")):
         if not authorization.startswith("Bearer ") or not c.execute("SELECT 1 FROM sessions WHERE id=?", (token,)).fetchone():
             raise HTTPException(401, "Start a demo session")
     return token
+
+
+app.include_router(voice_router, dependencies=[Depends(session)])
 
 
 class Product(BaseModel):

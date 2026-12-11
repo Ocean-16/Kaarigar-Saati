@@ -1,9 +1,11 @@
-import React, { useRef, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { ExpoSpeechRecognitionModule as Speech, useSpeechRecognitionEvent } from 'expo-speech-recognition';
+import { VoiceInput } from './VoiceInput';
+import { useAudioPlayer } from 'expo-audio';
+import { File, Paths } from 'expo-file-system';
 import { api, uploadPhoto } from './api';
 
 const marketplaces = {
@@ -39,9 +41,16 @@ function Journey() {
   const [cameraReady, setCameraReady] = useState(false);
   const [chat, setChat] = useState(false);
   const [question, setQuestion] = useState('');
+  const [replyLanguage, setReplyLanguage] = useState('en');
   const [messages, setMessages] = useState([]);
-  const [listening, setListening] = useState(false);
-  const voiceTarget = useRef(null);
+  const [voiceTarget, setVoiceTarget] = useState(null);
+  const [voiceLanguage, setVoiceLanguage] = useState('en');
+  const [pending, setPending] = useState(null);
+  const player = useAudioPlayer(null);
+  const playbackFile = useRef(null);
+  useEffect(() => () => {
+    if (playbackFile.current?.exists) playbackFile.current.delete();
+  }, []);
   const t = (en, te) => lang === 'te' ? te : en;
 
   async function run(fn) {
@@ -86,43 +95,53 @@ function Journey() {
     say(t('Demo help request saved. Reference ', 'డెమో సహాయ అభ్యర్థన సంఖ్య ') + result.ticket.slice(0, 8));
   }
 
-  // A teammate can supply canonical commands at this boundary.
-  async function command(text) {
-    const word = text.toLowerCase().replace(/[.!?।]+$/u, '').trim();
-    if (['talk to human','talk to a human','సహాయం'].includes(word)) return assistance();
-    if (step === 'camera' && ['capture','ఫోటో తీయి'].includes(word)) return capture_image();
-    if (step === 'photo' && ['retake','మళ్లీ తీయి'].includes(word)) return openCamera();
-    if (step === 'review' && ['approve','ఆమోదించు'].includes(word)) return decide('approve');
-    if (step === 'review' && ['reject','తిరస్కరించు'].includes(word)) return decide('reject');
-    say(t('Command unclear. Try again or use a button.', 'ఆదేశం అర్థం కాలేదు. మళ్లీ చెప్పండి లేదా బటన్ నొక్కండి.'));
+  async function readAloud(text, language=voiceLanguage) {
+    const bytes = await api('/voice/speak', { language, text });
+    const file = new File(Paths.cache, 'saathi-reply-'+Date.now()+'.wav');
+    file.write(bytes);
+    player.replace({uri:file.uri});
+    if (playbackFile.current?.exists) playbackFile.current.delete();
+    playbackFile.current=file;
+    player.play();
   }
-  useSpeechRecognitionEvent('result', event => {
-    if (!event.isFinal || !voiceTarget.current) return;
-    const text = event.results[0]?.transcript?.trim();
-    const field = voiceTarget.current;
-    voiceTarget.current = null;
-    if (!text) return;
-    if (field === 'command') run(() => command(text));
-    else if (field === 'title') setTitle(text.slice(0,150));
-    else if (field === 'description') setDescription(text.slice(0,1500));
+  const actions = {
+    capture: { label:t('Take photo','ఫోటో తీయండి'), allowed:step==='camera' && cameraReady, execute:capture_image },
+    retake: { label:t('Retake photo','మళ్లీ తీయండి'), allowed:step==='photo', execute:openCamera },
+    approve: { label:t('Approve listing','లిస్టింగ్ ఆమోదించండి'), allowed:step==='review', execute:()=>decide('approve') },
+    reject: { label:t('Reject listing','లిస్టింగ్ తిరస్కరించండి'), allowed:['review','approved'].includes(step), execute:()=>decide('reject') },
+    talk_to_human: { label:t('Request human help','సహాయం కోరండి'), allowed:!!market, execute:assistance }
+  };
+  function propose(id, transcript='') {
+    if (!actions[id]?.allowed) throw Error(t('That action is unavailable on this screen.','ఈ స్క్రీన్‌లో ఆ చర్య అందుబాటులో లేదు.'));
+    setPending({id, transcript, step, product, market});
+  }
+  async function receiveWords(text, language, stillOpen) {
+    if (voiceTarget==='command') {
+      const intent=await api('/voice/interpret',{text,language});
+      if (!stillOpen()) return;
+      if (intent.status!=='matched' || !intent.command) throw Error(intent.prompt || t('Please rephrase the command.','దయచేసి ఆదేశం మళ్లీ చెప్పండి.'));
+      propose(intent.command,intent.original);
+    } else if (voiceTarget==='title') setTitle(text.slice(0,150));
+    else if (voiceTarget==='description') setDescription(text.slice(0,1500));
     else setQuestion(text.slice(0,1500));
-  });
-  useSpeechRecognitionEvent('end', () => { setListening(false); voiceTarget.current = null; });
-  useSpeechRecognitionEvent('error', () => { setListening(false); say(t('Voice unavailable. Try again or use the screen controls.', 'వాయిస్ అందుబాటులో లేదు. బటన్లు ఉపయోగించండి.')); });
-  async function listen(field) {
-    if (!(await Speech.requestPermissionsAsync()).granted) throw Error(t('Microphone permission is needed for voice input.', 'వాయిస్ కోసం మైక్ అనుమతి అవసరం.'));
-    voiceTarget.current = field;
-    Speech.start({ lang: lang === 'te' ? 'te-IN' : 'en-IN', interimResults: false });
-    setListening(true);
+  }
+  function listen(field) {
+    player.pause();
+    setVoiceTarget(field);
+  }
+  async function confirmAction() {
+    const action=actions[pending.id];
+    setPending(null);
+    if (action.allowed && step===pending.step && product===pending.product && market===pending.market) await action.execute();
   }
   function button(label, icon, fn, primary=false, disabled=false) {
-    return <Action icon={icon} primary={primary} disabled={busy || listening || disabled} onPress={() => run(fn)}>{label}</Action>;
+    return <Action icon={icon} primary={primary} disabled={busy || disabled} onPress={() => run(fn)}>{label}</Action>;
   }
   const heading = label => <Text accessibilityRole="header" style={styles.heading}>{label}</Text>;
   const photo = uri && <Image accessible accessibilityLabel={t('Your product photo','మీ ఉత్పత్తి ఫోటో')} source={{uri}} style={styles.photo}/>;
   function field(label, value, setter, target) {
     return <View><Text style={styles.label}>{label}</Text>
-      <TextInput accessibilityLabel={label} value={value} onChangeText={setter} editable={!busy && !listening}
+      <TextInput accessibilityLabel={label} value={value} onChangeText={setter} editable={!busy}
         maxLength={target === 'title' ? 150 : 1500} multiline={target !== 'title'} style={styles.input}/>
       {button(t('Dictate','చెప్పండి')+' · '+label,'mic-outline',()=>listen(target))}</View>;
   }
@@ -136,17 +155,18 @@ function Journey() {
   };
   return <SafeAreaView style={styles.safe}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
     <Text style={styles.brand}>Kaarigar Saathi</Text>
-    {button(lang==='te'?'English':'తెలుగు','language-outline',()=>setLang(lang==='te'?'en':'te'))}
+    {button(lang==='te'?'English':'తెలుగు','language-outline',()=>{const next=lang==='te'?'en':'te';setLang(next);setVoiceLanguage(next);})}
     {!!market && step!=='market' && <Text style={styles.label}>{market}</Text>}
     {heading(chat?t('Ask Saathi','సాథిని అడగండి'):headings[step])}
     {chat ? <>
       {messages.map((m,i)=><Text key={i} style={styles.body}>{m}</Text>)}
+      {messages.length>0 && button(t('Hear latest reply','చివరి జవాబు వినండి'),'volume-high-outline',()=>readAloud(messages[messages.length-1],replyLanguage))}
       {field(t('Your question','మీ ప్రశ్న'), question, setQuestion,'question')}
       {button(t('Ask demo assistant','డెమో సహాయకుడిని అడగండి'),'chatbubble-outline',async()=>{
         const result=await api('/conversation',{market,message:question,language:lang});
-        setMessages([...messages,question,result.reply]);setQuestion('');
+        setReplyLanguage(lang);setMessages([...messages,question,result.reply]);setQuestion('');
       },true,!question.trim())}
-      {button(t('Request human help (demo)','సహాయం కోరండి (డెమో)'),'people-outline',assistance)}
+      {button(t('Request human help (demo)','సహాయం కోరండి (డెమో)'),'people-outline',()=>propose('talk_to_human'))}
       {button(t('Return','తిరిగి వెళ్ళండి'),'arrow-back',()=>setChat(false))}
     </> : <>
       {step==='market' && Object.keys(marketplaces).map(name=><Action key={name} icon="storefront-outline" onPress={()=>{setMarket(name);setMessages([]);say('');go('seller');}}>{name}</Action>)}
@@ -173,15 +193,27 @@ function Journey() {
         {button(t('Preview listing','లిస్టింగ్ చూడండి'),'eye-outline',preview,true)}
         {button(t('Change photo','ఫోటో మార్చండి'),'camera-outline',()=>go('photo'))}</>}
       {['review','approved'].includes(step) && <>{photo}<Text style={styles.label}>{title}</Text><Text style={styles.body}>{description}</Text>
-        {step==='review'?button(t('Approve','ఆమోదించు'),'checkmark-circle',()=>decide('approve'),true):
+        {button(t('Hear listing in selected voice language','ఎంచుకున్న భాషలో లిస్టింగ్ వినండి'),'volume-high-outline',()=>readAloud((title+'. '+description).slice(0,500)))}
+        {step==='review'?button(t('Approve','ఆమోదించు'),'checkmark-circle',()=>propose('approve'),true):
           button(t('Submit demo listing','డెమో లిస్టింగ్ పంపండి'),'send-outline',async()=>{const result=await api('/submissions',{product_id:product,approval_id:approval});setReceipt(result.receipt);go('done');},true)}
-        {button(t('Reject and edit','తిరస్కరించి సవరించండి'),'create-outline',()=>decide('reject'))}</>}
+        {button(t('Reject and edit','తిరస్కరించి సవరించండి'),'create-outline',()=>propose('reject'))}</>}
       {step==='done' && <><Text selectable style={styles.body}>{t('Demo receipt','డెమో రసీదు')} · {receipt}</Text>
         {button(t('Start another listing','మరో లిస్టింగ్ ప్రారంభించండి'),'add-circle-outline',()=>{setTitle('');setDescription('');setUri('');setImageId('');setApproval('');setProduct('');go('market');})}</>}
-      {['camera','photo','review'].includes(step) && button(t('Speak a command','ఆదేశం చెప్పండి'),'mic-outline',()=>listen('command'))}
+      {['seller','options','onboard','camera','photo','details','review','approved'].includes(step) && button(t('Speak a command','ఆదేశం చెప్పండి'),'mic-outline',()=>listen('command'))}
       {!!market && step!=='market' && button(t('Ask Saathi','సాథిని అడగండి'),'chatbubbles-outline',()=>{if(step==='camera')setCameraReady(false);setChat(true);})}
     </>}
-    {listening && <Action icon="stop-circle-outline" onPress={()=>Speech.stop()}>{t('Stop listening','వినడం ఆపు')}</Action>}
+    {voiceTarget && <VoiceInput t={t} target={voiceTarget} language={voiceLanguage} setLanguage={setVoiceLanguage}
+      onResult={receiveWords} onClose={()=>setVoiceTarget(null)}/>}
+    {pending && !voiceTarget && <Modal visible transparent={false} onRequestClose={()=>setPending(null)}>
+      <ScrollView contentContainerStyle={styles.page}>
+        {heading(t('Confirm action','చర్యను నిర్ధారించండి'))}
+        {!!pending.transcript && <Text style={styles.body}>{pending.transcript}</Text>}
+        <Text style={styles.label}>{actions[pending.id].label} · {market}</Text>
+        {['approve','reject'].includes(pending.id) && <>{photo}<Text style={styles.label}>{title}</Text><Text style={styles.body}>{description}</Text></>}
+        {button(t('Confirm','నిర్ధారించండి'),'checkmark-circle',confirmAction,true)}
+        {button(t('Cancel','రద్దు'),'close-circle',()=>setPending(null))}
+      </ScrollView>
+    </Modal>}
     {!!(notice || busy) && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.body}>{notice||t('Working…','దయచేసి వేచి ఉండండి…')}</Text>}
   </ScrollView></SafeAreaView>;
 }
