@@ -1,5 +1,25 @@
 # Kaarigar Saathi
 
+## Website
+
+From the repository root, start FastAPI with your existing Python environment.
+
+```powershell
+python -m uvicorn backend.api:app --host 127.0.0.1 --port 8000
+```
+
+Open http://127.0.0.1:8000/ for the website. FastAPI serves both the pages and the API, so the browser never needs a separate API URL. Install `backend/requirements.txt` in the Python environment if this is your first run. Keep your existing Lyzr and voice settings in the backend environment.
+
+To start the local website with Lyzr from PowerShell, stop the server already using port 8000 and run:
+
+```powershell
+.\.venv\Scripts\python.exe -m backend.run_lyzr
+```
+
+The launcher uses `LYZR_AGENT_ID`, `LYZR_USER_ID`, and `LYZR_API_KEY` from that terminal if present. It prompts for missing values and hides the API key as you enter it. The credentials stay in the backend process environment. The launcher enables online inference so Ask Saathi can use Lyzr.
+
+For a hosted demo, put the FastAPI service behind HTTPS so browsers can request microphone access. Set `KAARIGAR_DB` to a file on a persistent volume so submitted listings and product photos survive service restarts. Model availability and credentials depend on the voice and chat providers configured on the host.
+
 ## Tech4Bharat mobile app
 
 The native Android app lives in `frontend/` (React Native with Expo). Its FastAPI backend uses SQLite to store product photos, listings, conversations, demo help requests and submission receipts. The same new-seller and existing-seller choices are available for Amazon Karigar and Flipkart.

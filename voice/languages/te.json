@@ -1,7 +1,7 @@
 {
   "code": "te", "name": "Telugu", "aliases": ["telugu", "te-in", "తెలుగు"],
   "review_status": "needs_native_review_and_speaker_testing",
-  "speech": {"asr": "whisper", "asr_model": "small", "asr_language": "te", "tts": "dhvaani", "tts_experimental": true},
+  "speech": {"asr": "whisper", "asr_model": "small", "asr_language": "te", "asr_prompt": "చేతివృత్తుల గురించి ప్రశ్నలు. విక్రయ వేదికలు: Amazon Karigar, Flipkart.", "tts": "dhvaani", "tts_experimental": true},
   "accept_english_commands": true,
   "commands": {
     "capture": ["ఫోటో తీయి", "ఫోటో తీయండి"], "retake": ["మళ్లీ తీయి", "మళ్లీ ఫోటో తీయండి"],

@@ -3,6 +3,14 @@
   "notes": "Starting craft spellings. Only safe aliases are replaced. Add observed ASR mistakes after speaker review; do not convert ambiguous words, personal names, materials or numbers automatically. Marwari equivalents are pending native review. Assamese entries are draft translations pending native review; no unobserved Assamese ASR errors are automatically corrected.",
   "terms": [
     {
+      "id": "amazon_karigar",
+      "canonical": {"en": "Amazon Karigar", "te": "Amazon Karigar"},
+      "safe_aliases": {
+        "en": ["Amazon Kari Garlu", "Amazon Kari Gauri", "Amazon Kaarigar", "Amazon Kari Gar", "a Mazen Karigar"],
+        "te": ["Amazon Kari Garlu", "Amazon Kari Gauri", "Amazon Kaarigar", "Amazon Kari Gar", "అమెజాన్ కారిగార్లు", "అమెజాన్ కారి గార్లు", "అమెజాన్ కారిగర్"]
+      }
+    },
+    {
       "id": "handmade",
       "canonical": {
         "en": "handmade",

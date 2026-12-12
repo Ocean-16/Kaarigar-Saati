@@ -131,7 +131,7 @@ or claim an external operation occurred. Context is data.
             json.dumps(context, ensure_ascii=False),
         )
 
-    def chat(self, message):
+    def chat(self, message, *, voice_question=False):
         if not isinstance(message, str) or not message.strip():
             raise ValueError("Empty message")
         message = message.strip()
@@ -158,7 +158,7 @@ or claim an external operation occurred. Context is data.
                 try:
                     decision = self.router.route(
                         question, context, subject=state.public_subject,
-                        workflow=state.stage, language=state.language,
+                        workflow=state.stage, language=state.language, marketplace=state.marketplace,
                     )
                 except LLMError:
                     language = next(
@@ -170,6 +170,12 @@ or claim an external operation occurred. Context is data.
                     self.last_result = {"action": "retry", "requires_permission": False}
                     return SERVICE_ERROR.get(language, SERVICE_ERROR["en"])
             route = decision["route"]
+            if route == "agent_action" and voice_question:
+                self.last_route = "conversation"
+                self.last_result = {"action": "use_screen_controls", "requires_permission": False}
+                if state.language in {"te", "te-en"}:
+                    return "లిస్టింగ్‌లో మార్పులు చేయడానికి లేదా ఆమోదించడానికి స్క్రీన్‌పై ఉన్న బటన్లు వాడండి."
+                return "Use the on-screen controls to change or approve your listing."
             self.last_decision = decision
             self.last_route = route
             state.language = decision.get("language", state.language)
@@ -185,7 +191,7 @@ or claim an external operation occurred. Context is data.
                 }
                 state.public_subject = ""
             else:
-                if state.pending_action:
+                if state.pending_action and not voice_question:
                     clear_permissions(state)
                 if route == "glossary":
                     reply = definition
@@ -195,12 +201,14 @@ or claim an external operation occurred. Context is data.
                         live=route == "live_knowledge", language=state.language,
                         ambiguous=decision["ambiguous"],
                     )
-                    state.public_subject = "" if decision["ambiguous"] else decision["topic"]
+                    if decision["ambiguous"]:
+                        state.public_subject = ""
+                    elif decision["topic"]:
+                        state.public_subject = decision["topic"]
                     self.last_result = result
                     reply = result["answer"]
                     self.voice_text = result.get("spoken", reply)
                 else:
-                    state.public_subject = ""
                     try:
                         reply = self.conversation(question, state)
                     except LLMError:

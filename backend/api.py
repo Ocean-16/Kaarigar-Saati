@@ -2,10 +2,12 @@ from contextlib import asynccontextmanager
 import asyncio
 import logging
 import os
+from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
@@ -33,8 +35,15 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Kaarigar Saathi mobile demo", lifespan=lifespan)
+WEB_DIR = Path(__file__).resolve().parents[1] / "web"
+app.mount("/web-assets", StaticFiles(directory=WEB_DIR / "assets"), name="web-assets")
 Market = Literal["Amazon Karigar", "Flipkart"]
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500)]
+
+
+@app.get("/", include_in_schema=False)
+def website():
+    return FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 def session(authorization: str = Header(default="")):
@@ -68,6 +77,7 @@ class Message(BaseModel):
     message: ShortText
     market: Market
     language: Literal["en", "hi", "te", "kn", "hi-en", "te-en"] = "en"
+    voice_question: bool = False
 
 
 class PhotoAttachment(BaseModel):
@@ -147,11 +157,16 @@ def submission_history(owner=Depends(session)):
 @app.post("/conversation")
 def chat(data: Message, owner=Depends(session), factory=Depends(agent_factory)):
     bot = factory(owner, market=data.market, language=data.language)
-    reply = bot.chat(data.message)
+    reply = bot.chat(data.message, voice_question=True) if data.voice_question else bot.chat(data.message)
     save_conversation(owner, {"artisan": data.message, "assistant": reply})
     result = bot.last_result or {}
+    decision = getattr(bot, "last_decision", None)
+    reply_language = decision.get("language", data.language) if isinstance(decision, dict) else data.language
+    spoken = getattr(bot, "voice_text", None)
     return {
         "reply": reply,
+        "reply_language": reply_language,
+        "spoken": spoken if isinstance(spoken, str) else reply,
         "mock": False,
         "agent_result": bot.last_result,
         "route": bot.last_route,

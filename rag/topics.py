@@ -20,11 +20,74 @@ SEARCH_FACETS = {
     "general": "official overview India",
 }
 
+REGISTRATION_PROCESS = re.compile(
+    r"(?:how|where) (?:(?:to|(?:do|can|should) (?:i|we)) )?"
+    r"(?:register|sign[- ]?up|apply|join)(?: (?:for|in|on|with|to) (?P<market>.+))?"
+)
+
+REGISTRATION_ACTION = r"(?:register(?:ing)?|registration|sign[- ]?up|onboard(?:ing)?|apply(?:ing)?)"
+MARKETPLACE_REGISTRATION_FRAGMENTS = (
+    ("documents", "en", r"(?:what about (?:the )?|which |what )?"
+     r"(?:docs?|documents?|paperwork|papers)(?: (?:(?:are |is )?(?:needed|required)|please))?"),
+    ("documents", "en", r"(?:what|which) (?:docs?|documents?|paperwork|papers) "
+     r"(?:do (?:i|we) need|should (?:i|we) (?:bring|provide|submit|upload))"),
+    ("documents", "en",
+     r"(?:(?:what|which) (?:docs?|documents?|papers|paperwork) "
+     r"(?:do (?:i|we) need|(?:are|is) (?:needed|required))|what do (?:i|we) need) "
+     rf"(?:to|for) {REGISTRATION_ACTION}"),
+    ("process", "en", r"(?:seller )?(?:registration|sign[- ]?up|onboarding|application)(?: (?:steps|process|link))?"
+     r"|(?:how (?:do|can) (?:i|we) )?(?:get started|start selling)|register|where (?:do|can) (?:i|we) start"),
+    ("documents", "te", r"(?:ఏ )?(?:పత్రాలు|డాక్యుమెంట్లు)(?: కావాలి)?"),
+    ("process", "te", r"(?:నమోదు|రిజిస్టర్|రిజిస్ట్రేషన్)(?: ఎలా(?: చేయాలి| చేసుకోవాలి)?)?"
+     r"|ఎలా (?:నమోదు|రిజిస్టర్)(?: చేయాలి| చేసుకోవాలి)?"),
+    ("documents", "te-en", r"(?:(?:em|emi|ye) )?(?:docs?|documents?|papers)(?: (?:kavali|kaavali))"),
+    ("process", "te-en", r"(?:(?:ela|ekkada) )?(?:register|registration|sign up|apply)"
+     r" (?:ela|ekkada|avvali|cheyali|cheyyali|chesukovali)(?: (?:avvali|cheyali|cheyyali|chesukovali))?"),
+)
+
 
 def normalize(value):
     value = unicodedata.normalize("NFKC", value).casefold()
     value = value.replace("\u200c", "").replace("\u200d", "")
     return " ".join(value.split())
+
+
+def marketplace_registration_fragment(text):
+    """Recognize short onboarding requests, with an optional known marketplace."""
+    wording = normalize(text).rstrip(" ?.!").removeprefix("please ")
+    market = ""
+    for topic in mentioned_topics(wording):
+        if topic not in {"Amazon Karigar", "Flipkart"}:
+            continue
+        for alias in map(normalize, TOPICS[topic]):
+            if wording.startswith(alias + " "):
+                wording, market = wording[len(alias) + 1:], topic
+                break
+            if wording.endswith(" " + alias):
+                wording = re.sub(r" (?:for|on|in|with)$", "", wording[:-(len(alias) + 1)])
+                market = topic
+                break
+        if market:
+            break
+    for intent, language, pattern in MARKETPLACE_REGISTRATION_FRAGMENTS:
+        if re.fullmatch(pattern, wording):
+            return intent, language, market
+    return None
+
+
+def registration_process_target(text):
+    """Return the named marketplace, an empty string for an omitted one, or None for other intents."""
+    match = REGISTRATION_PROCESS.fullmatch(normalize(text).rstrip(" ?.!"))
+    if not match:
+        return None
+    market = match["market"]
+    if not market:
+        return ""
+    if market in (*TOPICS["Amazon Karigar"], "amazon kari gauri"):
+        return "Amazon Karigar"
+    if market in TOPICS["Flipkart"]:
+        return "Flipkart"
+    return None
 
 
 DOCUMENT_TERMS = re.compile(r"\b(?:docs?|documents?|paperwork|papers)\b|పత్రాల[ుో]|పత్రం|డాక్యుమెంట్")

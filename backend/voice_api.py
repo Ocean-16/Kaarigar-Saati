@@ -46,17 +46,25 @@ def interpret(data: Transcript):
 def decode_mobile_audio(audio):
     if audio[:4] in (b"RIFF", b"fLaC"):
         return audio
-    # Expo records AAC in an MP4 container. Decode inside the bounded voice worker.
+    # Browser MediaRecorder uses WebM/Opus, Ogg/Opus or MP4/AAC.
     import imageio_ffmpeg
 
+    if audio.startswith(b"\x1a\x45\xdf\xa3"):
+        container, suffix, flags = "matroska", ".webm", []
+    elif audio.startswith(b"OggS"):
+        container, suffix, flags = "ogg", ".ogg", []
+    elif audio[4:8] == b"ftyp":
+        container, suffix, flags = "mov", ".m4a", ["-enable_drefs", "0"]
+    else:
+        raise ValueError("Use an audio recording in WAV, FLAC, WebM, Ogg, or MP4 format.")
     try:
         # The MP4 index can be at the end of a phone recording, requiring seeks.
         with TemporaryDirectory() as folder:
-            clip = Path(folder) / "clip.m4a"
+            clip = Path(folder) / ("clip" + suffix)
             clip.write_bytes(audio)
             pcm = subprocess.run(
                 [imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-v", "error",
-                 "-protocol_whitelist", "file,pipe", "-f", "mov", "-enable_drefs", "0", "-i", str(clip),
+                 "-protocol_whitelist", "file,pipe", "-f", container, *flags, "-i", str(clip),
                  "-map", "0:a:0", "-t", "31", "-ac", "1", "-ar", "16000",
                  "-f", "s16le", "pipe:1"],
                 capture_output=True, timeout=12,

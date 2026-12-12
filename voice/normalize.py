@@ -15,7 +15,7 @@ def _glossary():
 
 def _phrase_pattern(phrase):
     # Include combining marks in boundaries so Indic syllables stay intact.
-    word = r"\w\u0900-\u097f\u0980-\u09ff"
+    word = r"\w\u0900-\u097f\u0980-\u09ff\u0c00-\u0c7f"
     return re.compile(rf"(?<![{word}])" + re.escape(phrase) + rf"(?![{word}])", re.IGNORECASE)
 
 

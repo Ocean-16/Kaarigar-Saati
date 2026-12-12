@@ -317,9 +317,26 @@ class TestRouting(unittest.TestCase):
         self.assertEqual(router.route('What are the rules?')['topic'], '')
     def test_followup_keeps_unknown_subject(self):
         router = IntelligentRouter(ScriptedClient([self.model_reply('', True)]))
-        r = router.route('What about documents?',subject='Pottery Board')
+        r = router.route('What about documents?', subject='Pottery Board', marketplace='Flipkart')
         self.assertEqual(r['topic'],'Pottery Board')
         self.assertIn('Pottery Board',r['retrieval_query'])
+    def test_document_fragment_with_no_marketplace_requests_clarification(self):
+        decision = IntelligentRouter(ScriptedClient([])).route('docs?')
+        self.assertEqual(decision['route'], 'local_knowledge')
+        self.assertTrue(decision['ambiguous'])
+        self.assertEqual(decision['topic'], '')
+    def test_document_upload_followup_keeps_marketplace_without_model_flag(self):
+        for subject in ('Amazon Karigar', ''):
+            with self.subTest(subject=subject):
+                router = IntelligentRouter(ScriptedClient([self.model_reply('them')]))
+                result = router.route('Where do I upload them?', subject=subject, marketplace='Flipkart')
+                expected = subject or 'Flipkart'
+                self.assertEqual(result['topic'], expected)
+                self.assertTrue(result['follow_up'])
+                self.assertEqual(result['retrieval_query'], f'{expected}: Where do I upload them?')
+        router = IntelligentRouter(ScriptedClient([self.model_reply('Pottery Board')]))
+        result = router.route('Where do I submit the documents for the Pottery Board?', marketplace='Flipkart')
+        self.assertEqual(result['topic'], 'Pottery Board')
     def test_comparison_is_not_forced_to_single_topic(self):
         router = IntelligentRouter(ScriptedClient([self.model_reply('Amazon Karigar')]))
         r = router.route('Compare Amazon Karigar and Flipkart requirements')

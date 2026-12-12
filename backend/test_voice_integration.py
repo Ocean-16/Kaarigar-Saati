@@ -15,10 +15,23 @@ from backend.api import app
 from backend.voice_api import MobileVoiceProcessor, Transcript, interpret, languages
 from voice.service import VoiceService
 from voice.resources import get_language_pack
+from voice.normalize import normalize_text
 from voice.speech import VoiceSetupError
 
 
 class VoiceIntegration(unittest.TestCase):
+    def test_marketplace_voice_aliases_preserve_other_words_and_numbers(self):
+        for language, heard, expected in (
+            ("en", "Can I sell 3 bags for ₹450 on Amazon kari garlu?", "Can I sell 3 bags for ₹450 on Amazon Karigar?"),
+            ("en", "How to register in Amazon Kari Gauri?", "How to register in Amazon Karigar?"),
+            ("en", "How do I register for a Mazen Karigar?", "How do I register for Amazon Karigar?"),
+            ("te", "అమెజాన్ కారి గార్లు లో 3 చీరలు ₹450", "Amazon Karigar లో 3 చీరలు ₹450"),
+            ("te", "Amazon Kari Gauri lo ela register avvali?", "Amazon Karigar lo ela register avvali?"),
+            ("en", "Kari Gauri makes 3 bags.", "Kari Gauri makes 3 bags."),
+        ):
+            with self.subTest(language=language, heard=heard):
+                self.assertEqual(normalize_text(heard, language), expected)
+
     def test_all_languages_and_actions(self):
         for entry in languages():
             code = entry["code"]
@@ -35,7 +48,7 @@ class VoiceIntegration(unittest.TestCase):
             result = interpret(Transcript(language=language, text=text))
             self.assertIsNone(result["command"])
 
-    def test_phone_audio_flows_through_pipeline_and_keeps_confirmation(self):
+    def test_phone_and_browser_audio_flow_through_pipeline_and_keep_confirmation(self):
         sample = BytesIO()
         with wave.open(sample, "wb") as wav:
             wav.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
@@ -47,6 +60,13 @@ class VoiceIntegration(unittest.TestCase):
                  "-c:a", "aac", str(clip)], input=sample.getvalue(), capture_output=True, check=True, timeout=12,
             )
             mp4 = clip.read_bytes()
+        recordings = {"mp4": mp4}
+        for container in ("webm", "ogg"):
+            recordings[container] = subprocess.run(
+                [imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-v", "error", "-f", "wav", "-i", "pipe:0",
+                 "-c:a", "libopus", "-f", container, "pipe:1"],
+                input=sample.getvalue(), capture_output=True, check=True, timeout=12,
+            ).stdout
 
         def recognize(audio, language, **options):
             self.assertEqual(language, "en")
@@ -64,12 +84,14 @@ class VoiceIntegration(unittest.TestCase):
                 self.assertEqual(client.post(path, content=mp4).status_code, 401)
                 owner = client.post("/sessions").json()["token"]
                 headers = {"Authorization": f"Bearer {owner}"}
-                result = client.post(path, content=mp4, headers=headers)
-                self.assertEqual(result.status_code, 200, result.text)
-                self.assertEqual(result.json()["status"], "needs_confirmation")
-                self.assertEqual(result.json()["original"], "take a photo")
-                self.assertEqual(result.json()["command_language"], "en")
-                self.assertEqual(result.json()["quality"]["sample_rate_hz"], 16000)
+                for container, audio in recordings.items():
+                    with self.subTest(container=container):
+                        result = client.post(path, content=audio, headers=headers)
+                        self.assertEqual(result.status_code, 200, result.text)
+                        self.assertEqual(result.json()["status"], "needs_confirmation")
+                        self.assertEqual(result.json()["original"], "take a photo")
+                        self.assertEqual(result.json()["command_language"], "en")
+                        self.assertEqual(result.json()["quality"]["sample_rate_hz"], 16000)
                 with patch("voice.service.speak", return_value=sample.getvalue()):
                     reply = client.post("/voice/speak", headers=headers,
                                         json={"language": "en", "text": "Voice test"})

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f3e9">
+  <title>Kaarigar Saathi</title>
+  <link rel="stylesheet" href="/web-assets/style.css">
+  <script src="/web-assets/app.js" type="module"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="top frame">
+      <a class="brand" href="#home" aria-label="Kaarigar Saathi home">
+        <span class="brand-mark" aria-hidden="true">✳</span>
+        <span>Kaarigar <strong>Saathi</strong></span>
+      </a>
+      <button id="language" class="quiet language" type="button" lang="te">తెలుగు</button>
+    </div>
+  </header>
+  <main class="frame" id="main" tabindex="-1"></main>
+  <nav class="dock" aria-label="Main navigation">
+    <button type="button" data-nav="home"><span class="icon" data-icon="home"></span><span id="nav-home">Home</span></button>
+    <button type="button" class="voice-action" id="talk"><span class="voice-circle icon" data-icon="mic"></span><span id="nav-talk">Talk to Saathi</span></button>
+    <button type="button" data-nav="history"><span class="icon" data-icon="list"></span><span id="nav-listings">Demo listings</span></button>
+  </nav>
+  <dialog id="voice" aria-labelledby="voice-title">
+    <div class="dialog-head">
+      <h2 id="voice-title">Talk to Saathi</h2>
+      <button type="button" id="voice-close" class="quiet close" aria-label="Close">×</button>
+    </div>
+    <p id="voice-status" role="status"></p>
+    <div id="voice-controls"></div>
+  </dialog>
+  <noscript><p class="frame">Turn on JavaScript to use Kaarigar Saathi.</p></noscript>
+</body>
+</html>

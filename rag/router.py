@@ -5,7 +5,7 @@ import re
 from agent.llm import LLMError, llm
 from rag.topics import (
     SEARCH_FACETS, TOPICS, asks_to_apply_without_handloom_mark, mentioned_topics,
-    registration_checklist_language,
+    marketplace_registration_fragment, registration_checklist_language, registration_process_target,
 )
 
 ROUTES = ["conversation", "local_knowledge", "live_knowledge", "agent_action"]
@@ -32,7 +32,8 @@ Select Amazon Karigar or Flipkart only when the user chooses that marketplace.
 Use the language of the latest message, with the previous language as a hint for
 short confirmations. Hindi-English and Telugu-English include transliteration.
 Set follow_up when a pronoun, omitted subject, or incomplete question depends
-on the prior public subject. Examples after Amazon Karigar: "Did they change
+on the prior public subject or the selected marketplace. The prior public subject
+takes precedence for follow-ups. Examples after Amazon Karigar: "Did they change
 recently?" is live_knowledge, Amazon Karigar, changes, follow_up true.
 "What about the documents?" is local_knowledge, Amazon Karigar, process,
 follow_up true. "How do I register for another scheme called SETU?" is
@@ -63,27 +64,52 @@ ROUTER_SCHEMA = {
 ROUTER_SCHEMA["required"] = list(ROUTER_SCHEMA["properties"])
 SCRIPT_RANGES = {"hi": ("\u0900", "\u097f"), "te": ("\u0c00", "\u0c7f"),
                  "kn": ("\u0c80", "\u0cff")}
+MARKETPLACE_CHECKLISTS = {"Amazon Karigar", "Flipkart"}
+DOCUMENT_FOLLOW_UP = re.compile(
+    r"(?:where|how) (?:(?:do|can|should) (?:i|we) |to )?"
+    r"(?:upload|submit|send|provide) (?:(?:it|them|these|those)(?: (?:docs|documents|papers))?"
+    r"|the (?:docs|documents|papers))[ ?.!,]*",
+    re.IGNORECASE,
+)
 
 
 class IntelligentRouter:
     def __init__(self, client=None):
         self.client = client or llm
 
-    def route(self, message, history=None, *, subject="", workflow="", language="en"):
+    def route(self, message, history=None, *, subject="", workflow="", language="en", marketplace=None):
         if not isinstance(message, str) or not message.strip():
             raise ValueError("Empty message")
         explicit = mentioned_topics(message)
+        context_topic = subject or marketplace or ""
+        fragment = marketplace_registration_fragment(message)
+        process_market = registration_process_target(message)
         checklist_language = registration_checklist_language(message)
-        if checklist_language and len(explicit) == 1 and explicit[0] in {"Amazon Karigar", "Flipkart"}:
+        checklist_topic = explicit[0] if len(explicit) == 1 and explicit[0] in MARKETPLACE_CHECKLISTS else None
+        query = message.strip()
+        if process_market or (process_market == "" and context_topic in MARKETPLACE_CHECKLISTS):
+            checklist_topic, checklist_language = process_market or context_topic, "en"
+        if fragment:
+            intent, fragment_language, named_market = fragment
+            fragment_topic = named_market or context_topic
+            if fragment_topic in MARKETPLACE_CHECKLISTS or not fragment_topic:
+                checklist_topic, checklist_language = fragment_topic, fragment_language
+                if fragment_topic:
+                    query = (f"How to register for {fragment_topic}?" if intent == "process"
+                             else f"What documents do I need to register for {fragment_topic}?")
+        if checklist_language and (checklist_topic or (fragment and not context_topic and not explicit)):
             return {
-                "route": "local_knowledge", "topic": explicit[0], "topics": explicit,
-                "facet": "process", "follow_up": False, "language": checklist_language,
-                "action": "resume", "marketplace": "", "ambiguous": False,
-                "retrieval_query": message.strip(),
+                "route": "local_knowledge", "topic": checklist_topic,
+                "topics": explicit or ([process_market] if process_market else []),
+                "facet": "process", "follow_up": bool(checklist_topic and not (explicit or process_market)),
+                "language": checklist_language, "action": "resume", "marketplace": "",
+                "ambiguous": not checklist_topic,
+                "retrieval_query": query,
             }
         context = {
             "message": message,
             "previous_public_subject": subject,
+            "selected_marketplace": marketplace,
             "previous_language": language,
             "product_workflow_stage": workflow,
             "recent_context": (history or [])[-2:],
@@ -107,9 +133,13 @@ class IntelligentRouter:
         # Such queries use the local corpus without a single-subject filter.
         result["ambiguous"] = False
         result["topics"] = explicit
+        document_follow_up = (
+            not explicit and context_topic in MARKETPLACE_CHECKLISTS
+            and result["route"].endswith("_knowledge") and DOCUMENT_FOLLOW_UP.fullmatch(message.strip())
+        )
         # Very short pronominal questions can refer to the prior named subject
         # even when the model omits its follow-up flag.
-        if (not explicit and subject and result["route"].endswith("_knowledge")
+        if (not explicit and context_topic and result["route"].endswith("_knowledge")
                 and len(message.split()) <= 8
                 and re.match(r"^(?:did|do|have|has|are|is) (?:they|it|that|these|those)\b",
                              message.casefold())):
@@ -118,6 +148,9 @@ class IntelligentRouter:
             result["topic"] = explicit[0]
         elif len(explicit) > 1:
             result["topic"] = ""
+        elif document_follow_up:
+            result["topic"] = context_topic
+            result["follow_up"] = True
         else:
             proposed = result["topic"].strip()
             # Only an actual phrase in the user's message is a new subject.
@@ -129,8 +162,8 @@ class IntelligentRouter:
             if literal and proposed not in TOPICS:
                 result["topic"] = proposed
                 result["follow_up"] = False
-            elif result["follow_up"] and subject:
-                result["topic"] = subject
+            elif result["follow_up"] and context_topic:
+                result["topic"] = context_topic
             else:
                 result["topic"] = ""
 
@@ -158,8 +191,8 @@ class IntelligentRouter:
             result.update(route="local_knowledge", topic="Amazon Karigar", facet="requirements",
                           follow_up=not explicit)
         query = message.strip()
-        if result["follow_up"] and subject == result["topic"] and not explicit and subject:
-            query = f"{subject}: {query}"
+        if result["follow_up"] and context_topic == result["topic"] and not explicit and context_topic:
+            query = f"{context_topic}: {query}"
         result["retrieval_query"] = query if result["route"].endswith("_knowledge") else ""
         return result
 

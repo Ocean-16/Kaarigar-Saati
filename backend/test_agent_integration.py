@@ -43,9 +43,10 @@ class AgentBackendTests(unittest.TestCase):
         self.other = self.client.post("/sessions").json()["token"]
         self.headers = {"Authorization": f"Bearer {self.owner}"}
 
-    def message(self, text):
+    def message(self, text, *, voice_question=False):
         response = self.client.post("/conversation", headers=self.headers, json={
             "message": text, "language": "en", "market": "Flipkart",
+            "voice_question": voice_question,
         })
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()["agent_result"]
@@ -78,6 +79,9 @@ class AgentBackendTests(unittest.TestCase):
         with db() as connection:
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM products").fetchone()[0], 0)
 
+        self.assertEqual(self.message("yes", voice_question=True)["action"], "use_screen_controls")
+        with db() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM products").fetchone()[0], 0)
         response = self.message("yes")
         self.assertEqual(response["action"], "completed")
         self.assertTrue(response["data"]["simulated"])

@@ -11,7 +11,7 @@
     "asr": "whisper",
     "tts": "dhvaani",
     "tts_experimental": false,
-    "asr_prompt": "Artisan product descriptions and voice commands: take a photo; retake; approve this proposal; reject this proposal; talk to a human. Craft terms: handloom, terracotta, chikankari, kantha, bandhani.",
+    "asr_prompt": "Artisan product descriptions and voice commands: take a photo; retake; approve this proposal; reject this proposal; talk to a human. Marketplace names: Amazon Karigar, Flipkart. Craft terms: handloom, terracotta, chikankari, kantha, bandhani.",
     "asr_model": "small",
     "asr_language": "en"
   },
